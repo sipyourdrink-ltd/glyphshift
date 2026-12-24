@@ -11,12 +11,20 @@ import XCTest
 final class AltHotkeyComprehensiveTests: XCTestCase {
     var engine: CorrectionEngine!
     var buffer: TextBufferSimulator!
-    
+    private var savedLanguages: Set<Language>?
+
     override func setUp() async throws {
         let settings = SettingsManager.shared
         settings.isEnabled = true
+        // The cases use all three languages; without this the result depends on the Mac's keyboard layouts.
+        savedLanguages = settings.customEnabledLanguages
+        settings.customEnabledLanguages = Set(Language.allCases)
         engine = CorrectionEngine(settings: settings)
         buffer = TextBufferSimulator()
+    }
+
+    override func tearDown() async throws {
+        SettingsManager.shared.customEnabledLanguages = savedLanguages
     }
     
     // MARK: - Test Cases from test_cases.json
