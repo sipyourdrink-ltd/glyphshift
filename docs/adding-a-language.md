@@ -39,7 +39,10 @@ There is no second layout to mix up. What matters there is that the app leaves t
 
 Adding a fourth case to `Language` shows what is fixed in the code:
 
-- 17 `switch` statements in 8 files stop compiling. The compiler lists them.
+- 18 `switch` statements in 8 files stop compiling. The compiler lists them.
+- `alphabet(of:)` in `Core/ConfidenceRouter+ReplacementGuard.swift` still compiles and knows only Latin,
+  Russian and Hebrew letters. Without the new letters, only a rule in the user dictionary corrects a word
+  into the new language.
 - 11 checks in 9 files still compile and take every Cyrillic letter for Russian. Find them with
   `grep -rnE "0x04[01]0|u\{0400\}" RightLayout/Sources`.
 - Layouts are matched to languages in several places: two score tables, `macOSToLayoutID` and

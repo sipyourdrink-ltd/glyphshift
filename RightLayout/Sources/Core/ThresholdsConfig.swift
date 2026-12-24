@@ -1,3 +1,4 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
 import Foundation
 
 /// Loads detection thresholds from JSON configuration
@@ -16,6 +17,9 @@ public struct ThresholdsConfig: Sendable {
     public let targetNormMin: Double
     public let targetNormMargin: Double
     public let shortWordFreqMin: Double
+
+    // When an automatic replacement may produce something no word list has
+    public let implausibleSourceNormGain: Double
     
     // Scoring thresholds
     public let shortWordMargin: Double
@@ -132,6 +136,7 @@ public struct ThresholdsConfig: Sendable {
             targetNormMin = 0.75
             targetNormMargin = 0.15
             shortWordFreqMin = 0.60
+            implausibleSourceNormGain = 0.10
             shortWordMargin = 0.25
             longWordMargin = 0.70
             wordConfidenceMin = 0.80
@@ -157,6 +162,7 @@ public struct ThresholdsConfig: Sendable {
         targetNormMin = validation["targetNormMin"] as? Double ?? 0.75
         targetNormMargin = validation["targetNormMargin"] as? Double ?? 0.15
         shortWordFreqMin = validation["shortWordFreqMin"] as? Double ?? 0.60
+        implausibleSourceNormGain = validation["implausibleSourceNormGain"] as? Double ?? 0.10
         
         shortWordMargin = scoring["shortWordMargin"] as? Double ?? 0.25
         longWordMargin = scoring["longWordMargin"] as? Double ?? 0.70

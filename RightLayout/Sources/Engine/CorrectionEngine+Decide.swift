@@ -1,3 +1,4 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
 import Foundation
 import AppKit
 import os.log
@@ -70,6 +71,9 @@ extension CorrectionEngine {
         editingEnvironment: EditingEnvironment
     ) async -> CorrectionResult {
         
+        previousRefusedWord = refusedWord
+        refusedWord = nil
+
         // Ticket 43: Don't correct empty or whitespace-only
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return CorrectionResult(corrected: nil, action: .none, pendingCorrection: nil, pendingOriginal: nil, trackingId: nil, transliterationSuggestion: nil)
@@ -238,6 +242,17 @@ extension CorrectionEngine {
             DecisionProbe.record(.policy, .contributed, .blindPunctuated)
             riskPolicy = moreConservativeRiskPolicy(riskPolicy, .suggestHint)
         }
+        // Only an automatic replacement has to produce a word: a suggestion waits to be asked
+        // for. The refusal concerns this word alone, so the previous word's pending
+        // correction goes by the policy from before it.
+        let previousWordPolicy = riskPolicy
+        // Checked here for words that are replaced whole; a punctuated token is checked
+        // below, once it is known what it would become.
+        if usesFastLane, evidence.isCorrection, riskPolicy == .autoApply,
+           !(await router.allowsReplacement(of: text, with: evidence.convertedText, in: evidence.targetLanguage)) {
+            noteRefusal(of: text, as: evidence.convertedText)
+            riskPolicy = .reject
+        }
         DecisionTrail.note("risk=\(riskPolicy.rawValue)")
         DecisionProbe.recordRiskPolicy(riskPolicy)
         if usesFastLane {
@@ -256,7 +271,7 @@ extension CorrectionEngine {
                 currentTargetLanguage: currentTargetLang,
                 adjustedConfidence: adjustedConfidence,
                 threshold: await settings.standardPathThreshold,
-                riskPolicy: riskPolicy,
+                riskPolicy: previousWordPolicy,
                 editingEnvironment: editingEnvironment
             ) : (correction: nil, original: nil)
 
@@ -310,7 +325,11 @@ extension CorrectionEngine {
                 mode: .automatic,
                 minConfidence: 0.6
             ) {
-                
+                // A result that is no word ends the word here, as typed: the paths below
+                // would make a different replacement out of it.
+                let isWord = await router.allowsReplacement(of: text, with: smart.text, in: smart.to ?? decision.language)
+                let keptAsTyped = CorrectionResult(corrected: nil, action: .none, pendingCorrection: pendingCorrectionResult, pendingOriginal: pendingOriginalText, trackingId: nil, transliterationSuggestion: nil)
+
                 // Ticket 71: Verify smart correction before applying
                 if await settings.isVerifierEnabled,
                    let hyp = smart.hypothesis {
@@ -330,6 +349,9 @@ extension CorrectionEngine {
                         logger.info("🔍 Verifier REJECTED smart correction: \(verdict.reason)")
                         DecisionProbe.record(.verifier, .rejected, .verifierRejected, [verdict.reason])
                         // Fall through to standard path
+                    } else if !isWord {
+                        noteRefusal(of: text, as: smart.text, step: .smartSplit)
+                        return keptAsTyped
                     } else {
                         // Ticket 59: Only apply if significantly better, OR if it's a "technical" fix
                         // ...
@@ -349,6 +371,10 @@ extension CorrectionEngine {
                     }
                 } else {
                     // Verifier disabled or no cross-layout hypothesis — apply directly
+                    if !isWord {
+                        noteRefusal(of: text, as: smart.text, step: .smartSplit)
+                        return keptAsTyped
+                    }
                     // Ticket 59: Only apply if significantly better, OR if it's a "technical" fix
                     // ...
                     DecisionProbe.record(.smartSplit, .decided, .smartResult, [smart.text, smart.hypothesis.map { DecisionProbe.name($0) } ?? ""])
@@ -372,6 +398,7 @@ extension CorrectionEngine {
         }
 
         // Update sentence dominant language when we have high confidence
+        let sentenceBefore = (sentenceDominantLanguage, sentenceWordCount)
         if adjustedConfidence > threshold {
             let targetLang = decision.layoutHypothesis.targetLanguage
             if sentenceDominantLanguage == nil {
@@ -685,7 +712,14 @@ extension CorrectionEngine {
                 DecisionProbe.record(.verifier, .checked, .verifierApproved, [DecisionProbe.percent(adjustedConfidence)])
             }
             
-            let finalRiskPolicy = riskPolicy
+            var finalRiskPolicy = riskPolicy
+            if finalRiskPolicy == .autoApply,
+               !(await router.allowsReplacement(of: text, with: corrected, in: targetLayout == sourceLayout ? decision.language : targetLayout)) {
+                noteRefusal(of: text, as: corrected)
+                finalRiskPolicy = .reject
+                // A refused word says nothing about the language of the sentence.
+                (sentenceDominantLanguage, sentenceWordCount) = sentenceBefore
+            }
 
             if finalRiskPolicy == .reject {
                 let transliterationSuggestion = await maybeSuggestTransliteration(for: text, intent: intent, features: features)
@@ -801,7 +835,9 @@ extension CorrectionEngine {
     // MARK: - Apply Pending Suggestion
 
     // Ticket 61: Apply pending suggestion manually
-    func applyPendingSuggestion() async -> CorrectionResult? {
+    /// `askedByUser` is false when nobody pressed the hotkey (a held Enter): the
+    /// replacement is then automatic and has to be a word.
+    func applyPendingSuggestion(askedByUser: Bool = true) async -> CorrectionResult? {
         guard let pending = pendingSuggestion else { return nil }
         
         // Timeout check (e.g. 10s)
@@ -810,6 +846,16 @@ extension CorrectionEngine {
             return nil
         }
         
+        if !askedByUser,
+           !(await router.allowsReplacement(of: pending.original, with: pending.corrected, in: pending.to)) {
+            // Another word can have got a suggestion during the check. That one stays.
+            if pendingSuggestion?.id == pending.id {
+                pendingSuggestion = nil
+                noteRefusal(of: pending.original, as: pending.corrected, step: .holdEnter)
+            }
+            return nil
+        }
+
         logger.info("🚀 Applying Pending Suggestion via Hotkey: '\(pending.original)' -> '\(pending.corrected)'")
         
         // Use autoApply policy since user explicitly requested it via hotkey
@@ -832,7 +878,7 @@ extension CorrectionEngine {
             cyclingState = state
         }
         
-        pendingSuggestion = nil
+        if pendingSuggestion?.id == pending.id { pendingSuggestion = nil }
         
         return CorrectionResult(
             corrected: applied,
@@ -995,7 +1041,9 @@ extension CorrectionEngine {
                 trackingId: nil,
                 transliterationSuggestion: transliterationSuggestion,
                 confidence: evidence.confidence,
-                targetLanguage: evidence.targetLanguage,
+                // The layout is switched to the target, also when only the previous word
+                // is replaced: a refused word gives no reason to.
+                targetLanguage: refusedWord == text ? nil : evidence.targetLanguage,
                 evidence: evidence
             )
         }
@@ -1077,10 +1125,14 @@ extension CorrectionEngine {
                     bundleId: bundleId,
                     riskPolicy: riskPolicy
                    ) {
-                    pendingCorrectionResult = corrected
-                    pendingOriginalText = pending.text
-                    logger.info("✅ Pending word corrected via context boost: '\(pending.text)' → '\(corrected)'")
-                    DecisionProbe.record(.deferredWords, .decided, .previousWordChanged, [pending.text, corrected])
+                    if await router.allowsReplacement(of: pending.text, with: corrected, in: pending.decision.language) {
+                        pendingCorrectionResult = corrected
+                        pendingOriginalText = pending.text
+                        logger.info("✅ Pending word corrected via context boost: '\(pending.text)' → '\(corrected)'")
+                        DecisionProbe.record(.deferredWords, .decided, .previousWordChanged, [pending.text, corrected])
+                    } else {
+                        noteRefusal(of: pending.text, as: corrected, step: .deferredWords)
+                    }
                 }
             }
         }
@@ -1304,6 +1356,23 @@ extension CorrectionEngine {
 
     private static let sentenceEndings: Set<Character> = [".", "!", "?", "…"]
 
+    /// Notes the refusal and leaves the engine as if there had been no suggestion for the
+    /// word: nothing for the hotkey to apply or take back that belongs to another word.
+    private func noteRefusal(of typed: String, as replacement: String, step: DecisionStep = .policy) {
+        switch step {
+        case .deferredWords:
+            // This step looks at the word before the current one.
+            previousRefusedWord = typed
+        default:
+            refusedWord = typed
+            // What is there to cycle through was made for an earlier word, or for this one
+            // as it stood before a held Enter. The hotkey finds the last word without it.
+            cyclingState = nil
+        }
+        DecisionTrail.note("not_a_word")
+        DecisionProbe.record(step, .rejected, .replacementNotAWord, [replacement])
+    }
+
     /// Tells the Algorithm page's probe what kind of word the policy saw and its verdict.
     private static func probePolicy(evidence: DecisionEvidence, disposition: CorrectionDisposition) {
         guard DecisionProbe.current != nil else { return }
@@ -1382,6 +1451,8 @@ extension CorrectionEngine {
         guard !normalized.isEmpty, normalized.filter(\.isLetter).count <= 2 else {
             return nil
         }
+        // A word kept because its replacement was no word is not converted some other way.
+        guard normalized != refusedWord, normalized != previousRefusedWord else { return nil }
 
         let activeLayouts = await settings.activeLayouts
         for source in Language.allCases where source != targetLanguage {

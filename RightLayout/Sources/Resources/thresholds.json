@@ -12,7 +12,8 @@
     "targetFreqMargin": 0.25,
     "targetNormMin": 0.75,
     "targetNormMargin": 0.15,
-    "shortWordFreqMin": 0.60
+    "shortWordFreqMin": 0.60,
+    "implausibleSourceNormGain": 0.10
   },
   "scoring": {
     "description": "Thresholds for scored decision",

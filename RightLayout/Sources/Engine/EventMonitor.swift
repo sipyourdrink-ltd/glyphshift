@@ -1162,7 +1162,7 @@ public final class EventMonitor {
         // Enter stays held, so the user sees the change before sending.
         if skipEventPosting || heldEnterId != nil,
            case .hint = planned.plan,
-           let forced = await engine.applyPendingSuggestion(),
+           let forced = await engine.applyPendingSuggestion(askedByUser: false),
            let corrected = forced.corrected {
             planned = PlannedCorrection(
                 result: forced,
@@ -1700,8 +1700,10 @@ public final class EventMonitor {
         )
 
         // Selected text is what the user wants converted, even right after a correction
-        // that could otherwise be cycled.
-        if let selectionSnapshot = textContextService.snapshotSelectionForManualAction(),
+        // that could otherwise be cycled. In a test it would be the selection in the app
+        // that is in front on the Mac running the tests.
+        if !isSyntheticHost,
+           let selectionSnapshot = textContextService.snapshotSelectionForManualAction(),
            !selectionSnapshot.selectedText.isEmpty {
             await convertSelection(selectionSnapshot, bundleId: bundleId, hostProfile: hostProfile)
             return
@@ -1889,6 +1891,8 @@ public final class EventMonitor {
                 hostRuntimeProfile: hostProfile
             )
             if let applied {
+                // The next press looks for the word with what was typed behind it.
+                await engine.updateCyclingTrailingSeparator(last.separator)
                 replaceLastPhraseBufferWord(
                     from: splitBufferContent(last.token).token,
                     to: splitBufferContent(replacement).token
@@ -3137,7 +3141,9 @@ public final class EventMonitor {
     }
 
     private func handleAXNotification(_ notification: String) {
-        guard activeSyntheticTransactions == 0 else { return }
+        // `init` observes the app in front before a test can mark the monitor as synthetic,
+        // and a focus change in that app reset the test's session.
+        guard !isSyntheticHost, activeSyntheticTransactions == 0 else { return }
 
         switch notification {
         case String(kAXFocusedUIElementChangedNotification):

@@ -729,6 +729,7 @@
 "Not a correction" = "לא תיקון";
 "Shorter than %@ letters: hotkey only" = "קצר מ-%@ אותיות: רק במקש הקיצור";
 "Punctuated, and the app's text can't be read back: a suggestion at most" = "עם פיסוק, ולא ניתן לקרוא את טקסט היישום: לכל היותר הצעה";
+"\"%@\" is not a word: kept as typed" = "\"%@\" אינה מילה: נשאר כפי שהוקלד";
 "Learned caution: a suggestion instead of a replacement" = "זהירות נלמדת: הצעה במקום החלפה";
 "Learned caution: hotkey only" = "זהירות נלמדת: רק במקש הקיצור";
 "Nothing learned against it" = "לא נלמד דבר נגד";

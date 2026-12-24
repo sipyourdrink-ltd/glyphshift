@@ -46,6 +46,10 @@ package actor CorrectionEngine {
     // Pending word that was below threshold but might be boosted by context
     var pendingWord: PendingWord?
 
+    // What was typed for a refused replacement, in the current word and in the one before it
+    var refusedWord: String?
+    var previousRefusedWord: String?
+
     // Sentence-level language tracking for context-aware decisions
     var sentenceDominantLanguage: Language?
     var sentenceWordCount: Int = 0
@@ -103,8 +107,12 @@ package actor CorrectionEngine {
     // MARK: - Init
 
     package init(settings: SettingsManager) {
+        self.init(settings: settings, router: ConfidenceRouter(settings: settings))
+    }
+
+    init(settings: SettingsManager, router: ConfidenceRouter) {
         self.settings = settings
-        self.router = ConfidenceRouter(settings: settings)
+        self.router = router
     }
 
     // MARK: - Guards
@@ -190,6 +198,7 @@ package actor CorrectionEngine {
     }
 
     struct PendingSuggestion: Sendable {
+        let id = UUID()
         let original: String
         let corrected: String
         let from: Language
