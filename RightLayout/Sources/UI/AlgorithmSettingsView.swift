@@ -84,6 +84,9 @@ struct AlgorithmSettingsView: View {
             && !settings.transliterationHintsEnabled
             && settings.autoSwitchLayout
             && !settings.correctionSoundEnabled
+            && settings.minAutoCorrectWordLength == AutoCorrectionLimits.default.minimumWordLength
+            && abs(settings.blindAutoCorrectConfidence - AutoCorrectionLimits.default.blindConfidence) < 0.001
+            && abs(settings.blindReplayMaxDelay - SettingsManager.defaultBlindReplayMaxDelay) < 0.001
             && abs(settings.fastPathThreshold - fast) < 0.001
             && abs(settings.standardPathThreshold - standard) < 0.001
     }

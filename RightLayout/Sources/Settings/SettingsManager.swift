@@ -166,6 +166,14 @@ public final class SettingsManager: ObservableObject {
         let (fast, standard) = behaviorPreset.thresholds
         fastPathThreshold = fast
         standardPathThreshold = standard
+        resetAutoCorrectionLimits()
+    }
+
+    /// Which words are corrected without asking, and how long a pause may be before retyping.
+    func resetAutoCorrectionLimits() {
+        minAutoCorrectWordLength = AutoCorrectionLimits.default.minimumWordLength
+        blindAutoCorrectConfidence = AutoCorrectionLimits.default.blindConfidence
+        blindReplayMaxDelay = Self.defaultBlindReplayMaxDelay
     }
 
     // MARK: - Working languages

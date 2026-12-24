@@ -86,7 +86,10 @@ final class DecisionPipelineTests: XCTestCase {
             settings.transliterationHintsEnabled,
             settings.fastPathThreshold,
             settings.standardPathThreshold,
-            settings.correctionSoundEnabled
+            settings.correctionSoundEnabled,
+            settings.minAutoCorrectWordLength,
+            settings.blindAutoCorrectConfidence,
+            settings.blindReplayMaxDelay
         )
         defer {
             settings.isVerifierEnabled = saved.0
@@ -96,12 +99,18 @@ final class DecisionPipelineTests: XCTestCase {
             settings.fastPathThreshold = saved.4
             settings.standardPathThreshold = saved.5
             settings.correctionSoundEnabled = saved.6
+            settings.minAutoCorrectWordLength = saved.7
+            settings.blindAutoCorrectConfidence = saved.8
+            settings.blindReplayMaxDelay = saved.9
         }
         settings.setDecisionComponent(.coreML, enabled: false)
         settings.setDecisionParameter(.policyAutoConfidence, to: 0.9)
         settings.isVerifierEnabled = false
         settings.holdEnterForCorrection = true
         settings.correctionSoundEnabled = true
+        settings.minAutoCorrectWordLength = 5
+        settings.blindAutoCorrectConfidence = 0.61
+        settings.blindReplayMaxDelay = 1.9
 
         settings.resetDecisionAlgorithm()
 
@@ -111,6 +120,8 @@ final class DecisionPipelineTests: XCTestCase {
         // Both are off until the user turns them on.
         XCTAssertFalse(settings.holdEnterForCorrection)
         XCTAssertFalse(settings.correctionSoundEnabled)
+        XCTAssertEqual(settings.autoCorrectionLimits, .default)
+        XCTAssertEqual(settings.blindReplayMaxDelay, SettingsManager.defaultBlindReplayMaxDelay)
     }
 
     // MARK: The diagram
