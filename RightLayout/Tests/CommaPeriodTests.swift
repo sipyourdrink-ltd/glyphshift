@@ -2,7 +2,19 @@ import XCTest
 @testable import RightLayout
 
 final class CommaPeriodTests: XCTestCase {
-    
+    private var originalVerifier = true
+
+    @MainActor
+    override func setUp() async throws {
+        originalVerifier = SettingsManager.shared.isVerifierEnabled
+    }
+
+    /// Without this, every suite that runs later has the verifier off, unlike the app.
+    @MainActor
+    override func tearDown() async throws {
+        SettingsManager.shared.isVerifierEnabled = originalVerifier
+    }
+
     // MARK: - LayoutMapper Tests
     
     func testLayoutMapper_JComma_To_OB() {

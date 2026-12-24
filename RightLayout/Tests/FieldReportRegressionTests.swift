@@ -9,6 +9,7 @@ final class FieldReportRegressionTests: XCTestCase {
     private var originalLanguages: Set<Language>?
     private var originalLayouts: [String: String] = [:]
     private var originalLearning = true
+    private var originalVerifier = true
     private let layouts = ["en": "us", "ru": "russianwin", "he": "hebrew"]
     private let enRu: Set<Language> = [.english, .russian]
 
@@ -17,9 +18,11 @@ final class FieldReportRegressionTests: XCTestCase {
         let settings = SettingsManager.shared
         originalLayouts = settings.activeLayouts
         originalLearning = settings.isLearningEnabled
+        originalVerifier = settings.isVerifierEnabled
         settings.isEnabled = true
         settings.activeLayouts = layouts
         settings.isLearningEnabled = false
+        settings.isVerifierEnabled = true  // as in the app, where the reports come from
         originalLanguages = settings.customEnabledLanguages
         settings.customEnabledLanguages = [.english, .russian, .hebrew]
         engine = CorrectionEngine(settings: settings)
@@ -31,6 +34,7 @@ final class FieldReportRegressionTests: XCTestCase {
         settings.customEnabledLanguages = originalLanguages
         settings.activeLayouts = originalLayouts
         settings.isLearningEnabled = originalLearning
+        settings.isVerifierEnabled = originalVerifier
         engine = nil
     }
 

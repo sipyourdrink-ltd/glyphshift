@@ -34,6 +34,9 @@ actor CorrectionVerifierAgent {
 
     private let builtinValidator = BuiltinWordValidator()
 
+    /// Knows word forms that the bundled lists lack ("нажали").
+    private lazy var systemValidator = SystemWordValidator()
+
     private func wordScore(_ word: String, language: Language) -> Double {
         let trimmed = word.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return 0.0 }
@@ -103,9 +106,11 @@ actor CorrectionVerifierAgent {
             reasons.append("source_real_word(\(String(format: "%.2f", sourceScore)))")
         }
 
-        // 3. Target quality: if proposed is gibberish in target language, reject
+        // 3. Target quality: if proposed is gibberish in target language, reject.
+        // A word missing from the lists is no gibberish if the system dictionary has it.
         let targetScore = textScore(proposed, language: target)
-        if targetScore < config.verifierTargetQualityMin {
+        if targetScore < config.verifierTargetQualityMin,
+           systemValidator.confidence(for: proposed, language: target) < 1.0 {
             logger.info("🔍 Verifier REJECT: target quality too low (\(targetScore) < \(config.verifierTargetQualityMin))")
             return VerifiedDecision(shouldApply: false, adjustedConfidence: 0.0, reason: "target_gibberish(\(String(format: "%.2f", targetScore)))")
         }
