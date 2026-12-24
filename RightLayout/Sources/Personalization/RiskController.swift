@@ -1,0 +1,211 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
+import Foundation
+import os.log
+
+enum RiskPolicy: String, Codable, Sendable {
+    case autoApply
+    case suggestHint
+    case holdForHotkey
+    case reject
+}
+
+struct RiskState: Codable, Sendable {
+    var alpha: Double = 1.0
+    var beta: Double = 1.0
+    var lastUpdate: Date = Date()
+
+    var mean: Double { alpha / (alpha + beta) }
+    var totalEvidence: Double { alpha + beta }
+}
+
+private struct RiskCalibrationStore: Codable, Sendable {
+    var version: Int = 3
+    var states: [ContextKey: RiskState] = [:]
+}
+
+actor RiskController {
+    private var states: [ContextKey: RiskState] = [:]
+    private let logger = Logger(subsystem: "com.sipyourdrink.glyphshift", category: "RiskController")
+    private let fileURL: URL
+
+    private let minEvidenceForAuto = 4.0
+    private let minLowerBound = 0.85
+    private let decayFactor = 0.985
+    private let coldStartAutoThreshold = 0.76
+    private let coldStartHintThreshold = 0.68
+
+    private var testMode: Bool = false
+    private var forcedPolicy: RiskPolicy?
+
+    static let shared = RiskController()
+
+    func setTestMode(_ enabled: Bool) {
+        testMode = enabled
+    }
+
+    func forcePolicy(_ policy: RiskPolicy?) {
+        forcedPolicy = policy
+    }
+
+    init(fileManager: FileManager = .default, customDirectory: URL? = nil) {
+        let storeDir: URL
+        if let custom = customDirectory {
+            storeDir = custom
+        } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            storeDir = fileManager.temporaryDirectory.appendingPathComponent("rightlayout_risk_tests", isDirectory: true)
+            try? fileManager.removeItem(at: storeDir.appendingPathComponent("risk_calibration.json"))
+        } else {
+            storeDir = GlyphShiftStorage.applicationSupportDirectory.appendingPathComponent("Personalization")
+        }
+        self.fileURL = storeDir.appendingPathComponent("risk_calibration.json")
+        self.states = Self.loadStates(from: fileURL, logger: logger)
+    }
+
+    func evaluate(candidateConfidence: Double, contextKey: ContextKey) async -> RiskPolicy {
+        if let forcedPolicy { return forcedPolicy }
+        if let env = ProcessInfo.processInfo.environment["RightLayout_FORCE_RISK_POLICY"],
+           let policy = RiskPolicy(rawValue: env) {
+            return policy
+        }
+        if testMode { return .autoApply }
+        if candidateConfidence < 0.5 { return .reject }
+
+        let state = await learnedState(for: contextKey)
+        let lowerBound = Self.calculateLowerBound(state)
+
+        if candidateConfidence >= 0.90 {
+            return .autoApply
+        }
+
+        if state.totalEvidence >= minEvidenceForAuto,
+           lowerBound >= minLowerBound,
+           candidateConfidence >= coldStartAutoThreshold {
+            return .autoApply
+        }
+
+        if candidateConfidence >= coldStartAutoThreshold {
+            return .autoApply
+        }
+
+        if candidateConfidence >= coldStartHintThreshold {
+            return .suggestHint
+        }
+
+        if state.totalEvidence >= minEvidenceForAuto,
+           lowerBound >= 0.70,
+           candidateConfidence >= 0.60 {
+            return .holdForHotkey
+        }
+
+        return .reject
+    }
+
+    func demote(policy: RiskPolicy, contextKey: ContextKey, isManual: Bool = false) async -> RiskPolicy {
+        if let forcedPolicy { return forcedPolicy }
+        if isManual || testMode { return policy }
+
+        return Self.demote(policy: policy, state: await learnedState(for: contextKey))
+    }
+
+    /// What was learned about a context; a blank state while learning is off.
+    private func learnedState(for contextKey: ContextKey) async -> RiskState {
+        guard await SettingsManager.shared.isLearningEnabled else { return RiskState() }
+        return states[contextKey] ?? RiskState()
+    }
+
+    /// What `state` makes of `policy`: a context where corrections were often undone
+    /// gets suggestions instead of corrections, and then only the hotkey.
+    ///
+    /// Only what is known to be bad demotes: even the most hopeful reading of the kept
+    /// share must fall short. Judged by the most doubtful reading instead, a few kept
+    /// corrections and none undone were too little proof, and demoted the context they
+    /// were kept in (Notes, 76% kept, was left to the hotkey).
+    static func demote(policy: RiskPolicy, state: RiskState) -> RiskPolicy {
+        let upperBound = calculateUpperBound(state)
+
+        switch policy {
+        case .autoApply:
+            if state.totalEvidence >= 4.0, upperBound < DecisionPipeline.value(.learningAutoDemoteBelow) {
+                return .suggestHint
+            }
+            return .autoApply
+        case .suggestHint:
+            if state.totalEvidence >= 6.0, upperBound < DecisionPipeline.value(.learningHintDemoteBelow) {
+                return .holdForHotkey
+            }
+            return .suggestHint
+        case .holdForHotkey, .reject:
+            return policy
+        }
+    }
+
+    func recordFeedback(contextKey: ContextKey, isSuccess: Bool) async {
+        guard await SettingsManager.shared.isLearningEnabled else { return }
+        var state = states[contextKey] ?? RiskState()
+        state.alpha *= decayFactor
+        state.beta *= decayFactor
+        if isSuccess {
+            state.alpha += 1.0
+        } else {
+            state.beta += 1.25
+        }
+        state.lastUpdate = Date()
+        states[contextKey] = state
+        logger.debug("Risk update alpha=\(state.alpha) beta=\(state.beta)")
+        await save()
+    }
+
+    /// Everything learned so far, for the Adaptation page.
+    func allStates() -> [ContextKey: RiskState] {
+        states
+    }
+
+    /// Forgets everything learned.
+    func reset() async {
+        states.removeAll()
+        await save()
+    }
+
+    private static func calculateUpperBound(_ state: RiskState) -> Double {
+        let uncertainty = 1.0 / sqrt(state.totalEvidence + 1.0)
+        return state.mean + uncertainty
+    }
+
+    private static func calculateLowerBound(_ state: RiskState) -> Double {
+        let uncertainty = 1.0 / sqrt(state.totalEvidence + 1.0)
+        return state.mean - uncertainty
+    }
+
+    private static func loadStates(from fileURL: URL, logger: Logger) -> [ContextKey: RiskState] {
+        do {
+            guard FileManager.default.fileExists(atPath: fileURL.path) else { return [:] }
+            let data = try Data(contentsOf: fileURL)
+            let decoder = JSONDecoder()
+            if let decoded = try? decoder.decode(RiskCalibrationStore.self, from: data),
+               decoded.version == 3 {
+                return decoded.states
+            }
+
+            logger.info("Resetting legacy risk calibration state")
+            try? FileManager.default.removeItem(at: fileURL)
+        } catch {
+            logger.error("Failed to load calibration: \(error.localizedDescription)")
+        }
+        return [:]
+    }
+
+    private func save() async {
+        do {
+            try? FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let encoder = JSONEncoder()
+            let payload = RiskCalibrationStore(states: states)
+            let data = try encoder.encode(payload)
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            logger.error("Failed to save calibration: \(error.localizedDescription)")
+        }
+    }
+}

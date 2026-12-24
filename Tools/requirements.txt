@@ -1,0 +1,7 @@
+# Corpus download
+datasets>=3.0
+# Classifier training and the conversion to Core ML
+# There is no build of it for Intel Macs; the word lists do not need it.
+torch==2.8.0; sys_platform != "darwin" or platform_machine == "arm64"
+numpy
+coremltools>=9.0; sys_platform == "darwin"

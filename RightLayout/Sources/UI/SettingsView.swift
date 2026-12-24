@@ -1,0 +1,964 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
+import AppKit
+import SwiftUI
+
+public struct SettingsView: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @ObservedObject private var navigation = SettingsNavigationState.shared
+    @State private var searchText = ""
+
+    public init() {}
+
+    private var visiblePanes: [SettingsPane] {
+        SettingsPane.visible()
+    }
+
+    public var body: some View {
+        NavigationSplitView {
+            List(visiblePanes, selection: $navigation.selectedPane) { pane in
+                Label(
+                    title: { Text(LocalizedStringKey(pane.title), bundle: settings.resourceBundle) },
+                    icon: { Image(systemName: pane.systemImage) }
+                )
+                .tag(pane)
+            }
+            .listStyle(.sidebar)
+            .navigationTitle("GlyphShift")
+        } detail: {
+            Group {
+                if !searchText.isEmpty {
+                    SettingsSearchResultsView(query: searchText) { pane in
+                        navigation.open(pane)
+                        searchText = ""
+                    }
+                } else {
+                    SettingsPaneView(pane: navigation.selectedPane)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.Color.pageBackgroundPrimary)
+        }
+        .searchable(text: $searchText, placement: .toolbar, prompt: Text("Search settings", bundle: settings.resourceBundle))
+        .frame(minWidth: 860, minHeight: 620)
+    }
+}
+
+private struct SettingsPaneView: View {
+    let pane: SettingsPane
+
+    var body: some View {
+        switch pane {
+        case .overview:
+            OverviewPane()
+        case .general:
+            GeneralPane()
+        case .languages:
+            LanguagesPane()
+        case .hotkey:
+            HotkeyPane()
+        case .apps:
+            AppsPane()
+        case .algorithm:
+            AlgorithmSettingsView()
+        case .adaptation:
+            PersonalizationSettingsView(settings: SettingsManager.shared)
+        case .diagnostics:
+            DiagnosticsWorkbenchView()
+        case .updates:
+            UpdatesPane()
+        case .about:
+            AboutPane()
+        }
+    }
+}
+
+private struct OverviewPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @ObservedObject private var updateState = UpdateState.shared
+    @ObservedObject private var history = HistoryManager.shared
+    @State private var hasAccessibilityPermission = SandboxPermissionManager.shared.checkAccessibilityPermission()
+
+    private var snapshot: AppStatusSnapshot {
+        AppStatusSnapshot.build(
+            from: AppStatusSnapshot.Source(
+                settings: settings,
+                updateState: updateState,
+                history: history,
+                hasAccessibilityPermission: hasAccessibilityPermission
+            )
+        )
+    }
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Overview",
+            subtitle: "Operational status, correction posture, and the signals that matter before you trust automatic changes.",
+            issues: snapshot.issues,
+            accessory: AnyView(
+                HStack(spacing: Theme.Spacing.sm) {
+                    StatusChip(
+                        title: snapshot.runtimeTitle,
+                        severity: hasAccessibilityPermission ? (settings.isEnabled ? .info : .warning) : .critical
+                    )
+                    if updateState.isUpdateAvailable {
+                        StatusChip(title: "Update", severity: .info)
+                    }
+                }
+            )
+        ) {
+            HStack(spacing: Theme.Spacing.md) {
+                MetricTile(label: "Runtime", value: snapshot.runtimeTitle, detail: snapshot.runtimeMessage)
+                MetricTile(label: "Behavior", value: settings.behaviorPreset.displayName, detail: snapshot.behaviorSummary)
+                MetricTile(label: "Coverage", value: snapshot.coverageSummary, detail: snapshot.layoutSummary.joined(separator: " · "))
+            }
+
+            WorkbenchSection(
+                title: "Current setup",
+                detail: "The app should feel invisible when these settings and permissions line up."
+            ) {
+                SummaryRow(title: "Accessibility permission", detail: "Required for live monitoring and verified corrections.") {
+                    if hasAccessibilityPermission {
+                        StatusChip(title: "Granted", severity: .info)
+                    } else {
+                        Button {
+                            SandboxPermissionManager.shared.requestAccessibilityPermission()
+                        } label: {
+                            Text("Grant access", bundle: settings.resourceBundle)
+                        }
+                        .buttonStyle(.plain)
+                        .primaryActionButton()
+                    }
+                }
+
+                Divider()
+
+                SummaryRow(title: "Preferred language", detail: "Used as a tie-breaker when the token is ambiguous.") {
+                    Text(settings.preferredLanguage.localizedDisplayName)
+                        .font(Theme.Typography.bodyStrong())
+                        .foregroundStyle(Theme.Color.textPrimary)
+                }
+
+                Divider()
+
+                SummaryRow(title: "Recent correction", detail: "The latest visible outcome helps confirm the engine is actually active.") {
+                    Text(snapshot.recentCorrectionDescription ?? UIStrings.text("No corrections yet"))
+                        .font(Theme.Typography.mono())
+                        .foregroundStyle(snapshot.recentCorrectionDescription == nil ? Theme.Color.textMeta : Theme.Color.textPrimary)
+                        .lineLimit(2)
+                        .frame(maxWidth: 320, alignment: .trailing)
+                }
+            }
+
+            WorkbenchSection(
+                title: "Go deeper",
+                detail: "Use diagnostics when behavior feels off, or tighten adaptation when the app should become more conservative."
+            ) {
+                HStack(spacing: Theme.Spacing.md) {
+                    Button {
+                        SettingsNavigationState.shared.open(.diagnostics, diagnosticsTab: .history)
+                    } label: {
+                        Label {
+                            Text("Open diagnostics", bundle: settings.resourceBundle)
+                        } icon: {
+                            Image(systemName: "waveform.path.ecg")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .primaryActionButton()
+
+                    Button {
+                        SettingsNavigationState.shared.open(.adaptation)
+                    } label: {
+                        Label {
+                            Text("Open adaptation", bundle: settings.resourceBundle)
+                        } icon: {
+                            Image(systemName: "brain")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .secondaryActionButton()
+                }
+            }
+        }
+        .onAppear {
+            hasAccessibilityPermission = SandboxPermissionManager.shared.checkAccessibilityPermission()
+        }
+    }
+}
+
+private struct GeneralPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+
+    var body: some View {
+        WorkbenchPage(
+            title: "General",
+            subtitle: "Choose the default behavior, language bias, and local privacy posture.",
+            issues: []
+        ) {
+            WorkbenchSection(title: "Runtime behavior", detail: "One primary posture, one layout handoff rule, one launch decision.") {
+                SettingsToggleRow(
+                    title: "Enable auto-correction",
+                    detail: "Automatically fix text typed in the wrong keyboard layout.",
+                    isOn: $settings.isEnabled
+                )
+
+                Divider()
+
+                SummaryRow(title: "Correction style", detail: settings.behaviorPreset.description) {
+                    Picker("", selection: $settings.behaviorPreset) {
+                        ForEach(SettingsManager.BehaviorPreset.allCases) { preset in
+                            Text(LocalizedStringKey(preset.displayName), bundle: settings.resourceBundle).tag(preset)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 180)
+                }
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Switch system layout after fix",
+                    detail: "Keeps the keyboard aligned with the language of the corrected word.",
+                    isOn: $settings.autoSwitchLayout
+                )
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Hold Enter when the last word needs fixing",
+                    detail: "If Enter ends a word typed in the wrong layout, the word is fixed and that Enter is not sent. Check the text and press Enter again. Keeps garbled or wrongly fixed messages from going out in Slack, Telegram and other chats.",
+                    isOn: $settings.holdEnterForCorrection
+                )
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Correct automatically in terminals",
+                    detail: "Terminal, iTerm2 and other terminals. Off: there, words are fixed only with the hotkey, so a password typed at a shell prompt is never retyped.",
+                    isOn: $settings.autoCorrectInTerminals
+                )
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Launch at login",
+                    detail: "Start GlyphShift with macOS so correction is available immediately.",
+                    isOn: Binding(
+                        get: { launchAtLogin },
+                        set: { newValue in
+                            launchAtLogin = newValue
+                            LaunchAtLogin.isEnabled = newValue
+                        }
+                    )
+                )
+            }
+
+            CorrectionSoundSection()
+
+            AutoCorrectionLimitsSection()
+
+            WorkbenchSection(title: "Language bias", detail: "Tie-breakers should be explicit so ambiguous tokens never feel random.") {
+                SummaryRow(title: "Preferred language", detail: "Used only when the token is otherwise ambiguous.") {
+                    Picker("", selection: $settings.preferredLanguage) {
+                        Text("English", bundle: settings.resourceBundle).tag(Language.english)
+                        Text("Russian", bundle: settings.resourceBundle).tag(Language.russian)
+                        Text("Hebrew", bundle: settings.resourceBundle).tag(Language.hebrew)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 160)
+                }
+
+                Divider()
+
+                SummaryRow(title: "Interface language", detail: "Applies to the settings UI and other user-facing text only.") {
+                    Picker("", selection: $settings.appLanguage) {
+                        ForEach(SettingsManager.AppLanguage.allCases) { lang in
+                            Text(LocalizedStringKey(lang.displayName), bundle: settings.resourceBundle).tag(lang)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 160)
+                }
+            }
+
+            WorkbenchSection(title: "Privacy and insights", detail: "Everything remains local; these controls decide how much operational evidence you keep.") {
+                SettingsToggleRow(
+                    title: "Enable usage statistics",
+                    detail: "Collect local statistics so diagnostics and insights have something real to show.",
+                    isOn: $settings.isStatsCollectionEnabled
+                )
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Strict privacy mode",
+                    detail: "Store a hash of each app's identifier instead of the identifier in new statistics entries. Known apps can still be recognized from the hash.",
+                    isOn: $settings.isStrictPrivacyMode
+                )
+                .disabled(!settings.isStatsCollectionEnabled)
+
+                Divider()
+
+                SummaryRow(title: "Reset insights data", detail: "Clears local statistics without touching correction settings.") {
+                    Button(role: .destructive) {
+                        Task { await StatsStore.shared.reset() }
+                    } label: {
+                        Text("Reset data", bundle: settings.resourceBundle)
+                    }
+                    .buttonStyle(.plain)
+                    .secondaryActionButton()
+                }
+            }
+        }
+    }
+}
+
+private struct CorrectionSoundSection: View {
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        WorkbenchSection(
+            title: "Sound",
+            detail: "A short, quiet sound each time a word is corrected, automatically or with the trigger key."
+        ) {
+            SettingsToggleRow(
+                title: "Play a sound on correction",
+                detail: "Lets you notice a correction without looking at the text.",
+                isOn: $settings.correctionSoundEnabled
+            )
+
+            Divider()
+
+            SummaryRow(title: "Sound", detail: "Choosing a sound plays it.") {
+                HStack(spacing: Theme.Spacing.sm) {
+                    Picker("", selection: $settings.correctionSound) {
+                        ForEach(SettingsManager.CorrectionSound.allCases) { sound in
+                            Text(LocalizedStringKey(sound.displayName), bundle: settings.resourceBundle).tag(sound)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 140)
+                    .onChange(of: settings.correctionSound) { sound in
+                        CorrectionSoundPlayer.shared.play(sound)
+                    }
+
+                    Button {
+                        CorrectionSoundPlayer.shared.play(settings.correctionSound)
+                    } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .secondaryActionButton()
+                    .help(UIStrings.text("Play"))
+                }
+                .disabled(!settings.correctionSoundEnabled)
+            }
+
+            Divider()
+
+            SummaryRow(title: "Volume", detail: "Relative to the system volume.") {
+                HStack(spacing: Theme.Spacing.sm) {
+                    Slider(
+                        value: $settings.correctionSoundVolume,
+                        in: SettingsManager.correctionSoundVolumeRange,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                CorrectionSoundPlayer.shared.play(settings.correctionSound)
+                            }
+                        }
+                    )
+                    .frame(width: 140)
+                    Text("\(Int((settings.correctionSoundVolume * 100).rounded()))%")
+                        .font(Theme.Typography.body())
+                        .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
+                }
+                .disabled(!settings.correctionSoundEnabled)
+            }
+        }
+    }
+}
+
+private struct AutoCorrectionLimitsSection: View {
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        WorkbenchSection(
+            title: "Automatic correction limits",
+            detail: "What gets fixed on its own. Anything outside these limits is still one double-tap of the trigger key away."
+        ) {
+            SummaryRow(
+                title: "Minimum word length",
+                detail: "Shorter words are only corrected with the hotkey. Short words are ambiguous, so they still need high confidence."
+            ) {
+                Stepper(
+                    value: $settings.minAutoCorrectWordLength,
+                    in: SettingsManager.autoCorrectWordLengthRange
+                ) {
+                    Text(UIStrings.format("Letters: %d", settings.minAutoCorrectWordLength))
+                        .font(Theme.Typography.body())
+                        .monospacedDigit()
+                }
+                .frame(width: 180, alignment: .trailing)
+            }
+
+            Divider()
+
+            SummaryRow(
+                title: "Confidence in apps without Accessibility",
+                detail: "Claude, Slack, VS Code and other Electron apps don't expose their text, so the word is retyped without checking it first. Lower means more corrections, higher means fewer mistakes. The correction style shifts this by ±6%."
+            ) {
+                HStack(spacing: Theme.Spacing.sm) {
+                    Slider(
+                        value: $settings.blindAutoCorrectConfidence,
+                        in: SettingsManager.blindAutoCorrectConfidenceRange,
+                        step: 0.01
+                    )
+                    .frame(width: 140)
+                    Text("\(Int((settings.blindAutoCorrectConfidence * 100).rounded()))%")
+                        .font(Theme.Typography.body())
+                        .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+
+            Divider()
+
+            SummaryRow(
+                title: "Maximum pause before retyping",
+                detail: "In those apps a word isn't retyped if this much time has passed since the last keystroke, so the retype can't land somewhere you moved to."
+            ) {
+                HStack(spacing: Theme.Spacing.sm) {
+                    Slider(
+                        value: $settings.blindReplayMaxDelay,
+                        in: SettingsManager.blindReplayMaxDelayRange,
+                        step: 0.05
+                    )
+                    .frame(width: 140)
+                    Text(UIStrings.format("%.2f s", settings.blindReplayMaxDelay))
+                        .font(Theme.Typography.body())
+                        .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button {
+                    settings.minAutoCorrectWordLength = AutoCorrectionLimits.default.minimumWordLength
+                    settings.blindAutoCorrectConfidence = AutoCorrectionLimits.default.blindConfidence
+                    settings.blindReplayMaxDelay = SettingsManager.defaultBlindReplayMaxDelay
+                } label: {
+                    Label(UIStrings.text("Restore defaults"), systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.plain)
+                .secondaryActionButton()
+            }
+        }
+    }
+}
+
+private struct WorkingLanguagesSection: View {
+    @ObservedObject private var settings = SettingsManager.shared
+
+    private var followsSystem: Binding<Bool> {
+        Binding(
+            get: { settings.customEnabledLanguages == nil },
+            set: { follow in
+                settings.customEnabledLanguages = follow ? nil : settings.enabledLanguages
+            }
+        )
+    }
+
+    private func isEnabled(_ language: Language) -> Binding<Bool> {
+        Binding(
+            get: { settings.enabledLanguages.contains(language) },
+            set: { enabled in
+                var languages = settings.enabledLanguages
+                if enabled {
+                    languages.insert(language)
+                } else {
+                    languages.remove(language)
+                }
+                settings.customEnabledLanguages = languages
+            }
+        )
+    }
+
+    private func title(for language: Language) -> String {
+        switch language {
+        case .english: return "English"
+        case .russian: return "Russian"
+        case .hebrew: return "Hebrew"
+        }
+    }
+
+    var body: some View {
+        WorkbenchSection(
+            title: "Working languages",
+            detail: "GlyphShift only detects, converts and switches between these languages. Words are never turned into any other language."
+        ) {
+            SettingsToggleRow(
+                title: "Match keyboard layouts enabled in macOS",
+                detail: "Uses the languages of the input sources in System Settings → Keyboard → Input Sources, and follows changes there.",
+                isOn: followsSystem
+            )
+
+            ForEach(Language.allCases, id: \.self) { language in
+                Divider()
+                SettingsToggleRow(title: title(for: language), detail: nil, isOn: isEnabled(language))
+                    .disabled(settings.customEnabledLanguages == nil)
+            }
+
+            if settings.enabledLanguages.count < 2 {
+                Text(UIStrings.text("With fewer than two languages there is nothing to switch between, so nothing gets corrected."))
+                    .font(Theme.Typography.body())
+                    .foregroundStyle(Theme.Color.warning)
+            }
+        }
+    }
+}
+
+private struct LanguagesPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @State private var installed: [String: [InputSourceManager.InstalledLayoutVariant]] = [:]
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Languages",
+            subtitle: "Map each working language to the exact macOS keyboard variant you actually use.",
+            issues: []
+        ) {
+            WorkingLanguagesSection()
+
+            WorkbenchSection(
+                title: "Active layout variants",
+                detail: "Exact layout IDs reduce false positives in variant-sensitive cases such as Russian phonetic or Hebrew QWERTY."
+            ) {
+                layoutPickerRow(title: "English layout", languageCode: "en", fallback: "us")
+                Divider()
+                layoutPickerRow(title: "Russian layout", languageCode: "ru", fallback: "russianwin")
+                Divider()
+                layoutPickerRow(title: "Hebrew layout", languageCode: "he", fallback: "hebrew")
+            }
+
+            WorkbenchSection(title: "System sync", detail: "Use the OS list as the source of truth when your installed variants change.") {
+                SummaryRow(title: "Auto-detect from macOS", detail: "Scans installed input sources and chooses the most likely variant per language.") {
+                    Button {
+                        settings.autoDetectLayouts()
+                        installed = InputSourceManager.shared.installedLayoutVariantsByLanguage()
+                    } label: {
+                        Label {
+                            Text("Refresh layouts", bundle: settings.resourceBundle)
+                        } icon: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .secondaryActionButton()
+                }
+            }
+        }
+        .task {
+            installed = InputSourceManager.shared.installedLayoutVariantsByLanguage()
+        }
+    }
+
+    @ViewBuilder
+    private func layoutPickerRow(title: String, languageCode: String, fallback: String) -> some View {
+        SummaryRow(title: title, detail: "Selected variant will be used for detection and layout switching.") {
+            Picker("", selection: binding(for: languageCode, fallback: fallback)) {
+                if (installed[languageCode] ?? []).isEmpty {
+                    Text("No matching layouts found", bundle: settings.resourceBundle).tag(binding(for: languageCode, fallback: fallback).wrappedValue)
+                } else {
+                    ForEach(installed[languageCode] ?? []) { option in
+                        Text(option.displayName).tag(option.layoutId)
+                    }
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 220)
+        }
+    }
+
+    private func binding(for languageCode: String, fallback: String) -> Binding<String> {
+        Binding(
+            get: { settings.activeLayouts[languageCode] ?? fallback },
+            set: { newValue in settings.activeLayouts[languageCode] = newValue }
+        )
+    }
+}
+
+private struct HotkeyPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Hotkey",
+            subtitle: "Manual correction is for deliberate recovery, not constant intervention.",
+            issues: []
+        ) {
+            WorkbenchSection(title: "Manual trigger", detail: "Double-tap Option or Shift to fix the last word, undo, or cycle when automatic correction stays silent.") {
+                SettingsToggleRow(
+                    title: "Enable manual correction trigger",
+                    detail: "Keeps the double-tap available for last-word, selection, undo, and cycle flows.",
+                    isOn: $settings.hotkeyEnabled
+                )
+
+                Divider()
+
+                SummaryRow(title: "Double-tap key", detail: "The modifier key to tap twice quickly, without pressing anything in between.") {
+                    Picker("", selection: $settings.manualTriggerMode) {
+                        Text("Option (⌥)", bundle: settings.resourceBundle).tag(SettingsManager.ManualTriggerMode.doubleTapOption)
+                        Text("Shift (⇧)", bundle: settings.resourceBundle).tag(SettingsManager.ManualTriggerMode.doubleTapShift)
+                        Text("Both", bundle: settings.resourceBundle).tag(SettingsManager.ManualTriggerMode.doubleTapOptionOrShift)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 240)
+                    .disabled(!settings.hotkeyEnabled)
+                }
+
+                Divider()
+
+                SummaryRow(title: "Key side", detail: "Which of the two keys acts as the trigger. The other one keeps working as usual.") {
+                    Picker("", selection: $settings.manualTriggerOptionSide) {
+                        Text("Left", bundle: settings.resourceBundle).tag(SettingsManager.ManualTriggerOptionSide.left)
+                        Text("Right", bundle: settings.resourceBundle).tag(SettingsManager.ManualTriggerOptionSide.right)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 240)
+                    .disabled(!settings.hotkeyEnabled)
+                }
+            }
+
+            WorkbenchSection(title: "When to use it", detail: "Manual correction remains the reliable fallback for blind editors and ambiguous words.") {
+                Text(UIStrings.text("Tip: Select text and double-tap the trigger key to cycle between EN, RU, and HE alternatives without changing more than the selected scope."))
+                    .font(Theme.Typography.body())
+                    .foregroundStyle(Theme.Color.textSecondary)
+            }
+        }
+    }
+}
+
+private struct AppsPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @State private var showingAppPicker = false
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Apps",
+            subtitle: "Define where GlyphShift is allowed to monitor and where it should stay silent.",
+            issues: []
+        ) {
+            WorkbenchSection(title: "Coverage policy", detail: "Keep runtime scope explicit so corrections never feel arbitrary.") {
+                SettingsToggleRow(
+                    title: "Enable in all apps",
+                    detail: "Turn this off to maintain a small explicit exclusion list.",
+                    isOn: Binding(
+                        get: { settings.excludedApps.isEmpty },
+                        set: { newValue in
+                            if newValue {
+                                settings.excludedApps.removeAll()
+                            } else {
+                                showingAppPicker = true
+                            }
+                        }
+                    )
+                )
+            }
+
+            WorkbenchSection(
+                title: "Excluded apps",
+                detail: "These apps are never monitored and never auto-corrected."
+            ) {
+                if settings.excludedApps.isEmpty {
+                    EmptyStateView(
+                        title: "No excluded apps",
+                        systemImage: "checkmark.circle",
+                        message: "GlyphShift is currently allowed to work everywhere you type.",
+                        primaryAction: .init(
+                            title: "Add excluded app",
+                            systemImage: "plus",
+                            style: .primary,
+                            action: { showingAppPicker = true }
+                        )
+                    )
+                    .frame(height: 220)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(settings.excludedApps).sorted(), id: \.self) { bundleId in
+                            ExcludedAppRow(bundleId: bundleId) {
+                                settings.toggleApp(bundleId)
+                            }
+                            .padding(.vertical, Theme.Spacing.sm)
+                            if bundleId != Array(settings.excludedApps).sorted().last {
+                                Divider()
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.sm)
+                    .controlSurface(level: 1)
+
+                    Button {
+                        showingAppPicker = true
+                    } label: {
+                        Label {
+                            Text("Add excluded app", bundle: settings.resourceBundle)
+                        } icon: {
+                            Image(systemName: "plus")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .secondaryActionButton()
+                }
+            }
+        }
+        .sheet(isPresented: $showingAppPicker) {
+            AppPickerSheet(isPresented: $showingAppPicker)
+        }
+    }
+}
+
+private struct ExcludedAppRow: View {
+    let bundleId: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            appIcon
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(appName)
+                    .font(Theme.Typography.bodyStrong())
+                    .foregroundStyle(Theme.Color.textPrimary)
+                Text(bundleId)
+                    .font(Theme.Typography.meta())
+                    .foregroundStyle(Theme.Color.textSecondary)
+            }
+
+            Spacer()
+
+            Button(role: .destructive, action: onRemove) {
+                Label {
+                    Text("Remove", bundle: SettingsManager.shared.resourceBundle)
+                } icon: {
+                    Image(systemName: "minus.circle")
+                }
+            }
+            .buttonStyle(.plain)
+            .secondaryActionButton()
+        }
+    }
+
+    @ViewBuilder
+    private var appIcon: some View {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+                .frame(width: 22, height: 22)
+        } else {
+            Image(systemName: "app")
+                .frame(width: 22, height: 22)
+                .foregroundStyle(Theme.Color.textSecondary)
+        }
+    }
+
+    private var appName: String {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleId.components(separatedBy: ".").last ?? bundleId
+    }
+}
+
+private struct UpdatesPane: View {
+    @ObservedObject private var updateState = UpdateState.shared
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Updates",
+            subtitle: "Check for new versions and open the download page.",
+            issues: [],
+            accessory: updateState.isUpdateAvailable ? AnyView(StatusChip(title: "Update ready", severity: .info)) : nil
+        ) {
+            WorkbenchSection(title: "Release checks", detail: "The check asks GitHub Releases for the latest version. Nothing is downloaded until you open the download page.") {
+                UpdateCheckButton(updateState: updateState)
+
+                Divider()
+
+                SettingsToggleRow(
+                    title: "Check automatically",
+                    detail: "Periodically check GitHub Releases while the app is installed.",
+                    isOn: $settings.checkForUpdatesAutomatically
+                )
+            }
+        }
+    }
+}
+
+private struct AboutPane: View {
+    @ObservedObject private var settings = SettingsManager.shared
+
+    var body: some View {
+        WorkbenchPage(
+            title: "About",
+            subtitle: "Version and project links.",
+            issues: []
+        ) {
+            WorkbenchSection(title: "Build", detail: "Use this when reporting bugs or confirming which release is installed.") {
+                SummaryRow(title: "Version", detail: "Matches the version in the app bundle.") {
+                    Text(appVersion)
+                        .font(Theme.Typography.mono())
+                        .foregroundStyle(Theme.Color.textPrimary)
+                }
+            }
+
+            WorkbenchSection(title: "Support and links", detail: "Project links.") {
+                Link(destination: URL(string: "https://github.com/sipyourdrink-ltd/glyphshift")!) {
+                    Text("GitHub Repository", bundle: settings.resourceBundle)
+                }
+                Link(destination: URL(string: "https://github.com/sipyourdrink-ltd/glyphshift/issues")!) {
+                    Text("Report a Bug", bundle: settings.resourceBundle)
+                }
+            }
+
+            WorkbenchSection(title: "What it corrects", detail: "Words are checked and corrected on this Mac.") {
+                Text(UIStrings.text("GlyphShift corrects words typed in the wrong layout among Russian, English and Hebrew. When it is not sure, it leaves the word as typed."))
+                    .font(Theme.Typography.body())
+                    .foregroundStyle(Theme.Color.textSecondary)
+
+                if settings.isStrictPrivacyMode {
+                    StatusChip(title: "Strict privacy mode enabled", severity: .info)
+                }
+            }
+        }
+    }
+}
+
+private struct SettingsSearchResultsView: View {
+    let query: String
+    let onSelect: (SettingsPane) -> Void
+    @ObservedObject private var settings = SettingsManager.shared
+
+    private var matches: [SettingsPane] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        return SettingsPane.visible().filter { pane in
+            pane.title.lowercased().contains(q) || pane.rawValue.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        WorkbenchPage(
+            title: "Search",
+            subtitle: "Jump directly to the right area instead of browsing the sidebar.",
+            issues: []
+        ) {
+            if matches.isEmpty {
+                EmptyStateView(
+                    title: NSLocalizedString("No matches", bundle: settings.resourceBundle, comment: ""),
+                    systemImage: "magnifyingglass",
+                    message: NSLocalizedString("Try a broader term such as languages, diagnostics, or adaptation.", bundle: settings.resourceBundle, comment: "")
+                )
+                .frame(minHeight: 260)
+            } else {
+                WorkbenchSection(title: "Matching sections", detail: nil) {
+                    ForEach(matches) { pane in
+                        Button {
+                            onSelect(pane)
+                        } label: {
+                            HStack {
+                                Label(
+                                    title: { Text(LocalizedStringKey(pane.title), bundle: settings.resourceBundle) },
+                                    icon: { Image(systemName: pane.systemImage) }
+                                )
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(Theme.Color.textMeta)
+                            }
+                            .padding(.vertical, Theme.Spacing.xs)
+                        }
+                        .buttonStyle(.plain)
+                        if pane != matches.last {
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct AppPickerSheet: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @Binding var isPresented: Bool
+
+    private var runningApps: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .filter { $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .filter { !settings.excludedApps.contains($0.bundleIdentifier ?? "") }
+            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(runningApps, id: \.bundleIdentifier) { app in
+                    Button {
+                        if let bundleId = app.bundleIdentifier {
+                            settings.toggleApp(bundleId)
+                            isPresented = false
+                        }
+                    } label: {
+                        HStack(spacing: Theme.Spacing.md) {
+                            if let icon = app.icon {
+                                Image(nsImage: icon)
+                                    .resizable()
+                                    .frame(width: 20, height: 20)
+                            }
+
+                            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                                Text(app.localizedName ?? UIStrings.text("Unknown"))
+                                    .foregroundStyle(Theme.Color.textPrimary)
+                                Text(app.bundleIdentifier ?? "")
+                                    .font(Theme.Typography.meta())
+                                    .foregroundStyle(Theme.Color.textSecondary)
+                            }
+
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle(Text("Add excluded app", bundle: settings.resourceBundle))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Text("Cancel", bundle: settings.resourceBundle)
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 420, minHeight: 460)
+    }
+}
+
+#Preview {
+    SettingsView()
+}

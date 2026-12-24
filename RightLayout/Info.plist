@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Modified for GlyphShift, 2026. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>GlyphShift</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.sipyourdrink.glyphshift</string>
+	<key>CFBundleName</key>
+	<string>GlyphShift</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.3</string>
+	<key>CFBundleVersion</key>
+	<string>1.3</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2024-2026 Alex Chernysh. Portions copyright © 2026 Sergey Zhukov (SergeyZh). Licensed under the Apache License 2.0.</string>
+	<key>NSInputMonitoringUsageDescription</key>
+	<string>GlyphShift monitors keyboard input to detect and correct text typed in the wrong language layout.</string>
+</dict>
+</plist>

@@ -1,0 +1,32 @@
+{
+  "ru": {
+    "name": "Russian",
+    "letters": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+    "dropped": [],
+    "layouts": ["russianwin", "russian", "russian_phonetic"]
+  },
+  "en": {
+    "name": "English",
+    "letters": "abcdefghijklmnopqrstuvwxyz",
+    "dropped": [],
+    "layouts": ["us"]
+  },
+  "he": {
+    "name": "Hebrew",
+    "letters": "אבגדהוזחטיכלמנסעפצקרשתךםןףץ",
+    "dropped": ["0591-05BD", "05BF-05C7"],
+    "layouts": ["hebrew", "hebrew_pc", "hebrew_qwerty"]
+  },
+  "ar": {
+    "name": "Arabic",
+    "letters": "ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي",
+    "dropped": ["0640", "064B-0652", "0670"],
+    "layouts": ["arabic", "arabic_pc"]
+  },
+  "el": {
+    "name": "Greek",
+    "letters": "αβγδεζηθικλμνξοπρσςτυφχψωάέήίόύώϊϋΐΰ",
+    "dropped": [],
+    "layouts": ["greek"]
+  }
+}

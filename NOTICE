@@ -1,0 +1,8 @@
+GlyphShift
+Based on RightLayout (https://github.com/chernistry/RightLayout),
+Copyright 2024-2026 Alex Chernysh (https://alexchernysh.com)
+
+Portions Copyright 2026 SergeyZh (Sergey Zhukov, https://github.com/SergeyZh), licensed under the Apache License 2.0.
+Source and adapted changes from https://github.com/SergeyZh/RightLayout
+at commit f9bbdb482355c3e287c92736bf43a5a97ea415e0. See MIGRATION.md
+for source revisions and modifications.
