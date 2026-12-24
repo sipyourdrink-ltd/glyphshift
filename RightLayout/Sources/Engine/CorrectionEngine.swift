@@ -144,11 +144,7 @@ package actor CorrectionEngine {
         let adjustedConfidence: Double
         let timestamp: Date
         let isFirstWord: Bool  // True if this was the first word in sentence
-        
-        // Ticket 49: Expanded candidates for ambiguous tokens
-        let candidates: [Language: String]? 
-        let isAmbiguousValid: Bool // True if this token was valid in source but ambiguous
-        
+
         var isValid: Bool { Date().timeIntervalSince(timestamp) < DecisionPipeline.value(.deferredTimeout) }
     }
 
@@ -245,13 +241,6 @@ package actor CorrectionEngine {
     struct CompoundPart: Sendable {
         let isWord: Bool
         let text: String
-    }
-
-    struct ShortTokenOverride: Sendable {
-        let corrected: String
-        let hypothesis: LanguageHypothesis
-        let from: Language
-        let to: Language
     }
 
     /// State for cycling through alternatives on repeated hotkey presses

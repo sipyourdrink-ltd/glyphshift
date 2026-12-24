@@ -12,6 +12,9 @@ final class DecisionPlaygroundTests: XCTestCase {
     private var originalLayouts: [String: String] = [:]
     private var originalLearning = true
     private var originalMinLength = AutoCorrectionLimits.default.minimumWordLength
+    private var originalPreset = SettingsManager.BehaviorPreset.balanced
+    private var originalThresholds = (fast: 0.0, standard: 0.0)
+    private var originalVerifier = true
 
     @MainActor
     override func setUp() async throws {
@@ -21,6 +24,9 @@ final class DecisionPlaygroundTests: XCTestCase {
         originalLayouts = settings.activeLayouts
         originalLearning = settings.isLearningEnabled
         originalMinLength = settings.minAutoCorrectWordLength
+        originalPreset = settings.behaviorPreset
+        originalThresholds = (settings.fastPathThreshold, settings.standardPathThreshold)
+        originalVerifier = settings.isVerifierEnabled
         settings.isEnabled = true
         // A test run that was stopped can leave another value in the saved settings.
         settings.minAutoCorrectWordLength = AutoCorrectionLimits.default.minimumWordLength
@@ -39,6 +45,10 @@ final class DecisionPlaygroundTests: XCTestCase {
         settings.activeLayouts = originalLayouts
         settings.isLearningEnabled = originalLearning
         settings.minAutoCorrectWordLength = originalMinLength
+        // Setting the style also sets both thresholds, so they come after it.
+        settings.behaviorPreset = originalPreset
+        (settings.fastPathThreshold, settings.standardPathThreshold) = originalThresholds
+        settings.isVerifierEnabled = originalVerifier
         engine = nil
     }
 
@@ -245,6 +255,39 @@ final class DecisionPlaygroundTests: XCTestCase {
             word.events.contains { $0.step == .scoredDecision && $0.note == .scoredLexiconOverSpellChecker },
             "\(word.events)"
         )
+    }
+
+    func testAShortWordValidAsTypedStaysInARussianSentence() async {
+        for preset in SettingsManager.BehaviorPreset.allCases {
+            await MainActor.run { SettingsManager.shared.behaviorPreset = preset }
+            let words = await check("ghbdtn rfr vs")
+            XCTAssertEqual(words[0].shown, "привет", "\(preset): \(words[0].events)")
+            XCTAssertEqual(words[2].shown, "vs", "\(preset): \(words[2].events)")
+            XCTAssertEqual(words[2].outcome, .leave, "\(preset): \(words[2].events)")
+        }
+    }
+
+    /// The thresholds of the three styles leave this word as typed; a higher "Standard path
+    /// confidence" alone is enough for the step to work. The verifier is on, as in the app: without
+    /// it the word is replaced before it gets to this step.
+    func testARememberedWordIsCorrectedWhenTheNextWordConfirmsItsLanguage() async throws {
+        try skipWithoutLanguageModels()
+        await MainActor.run { SettingsManager.shared.isVerifierEnabled = true }
+        for preset in SettingsManager.BehaviorPreset.allCases {
+            await MainActor.run { SettingsManager.shared.behaviorPreset = preset }
+            let words = await check(".prtqc ghbdtn")
+            XCTAssertEqual(words.map(\.shown), [".prtqc", "привет"], "\(preset): \(words.map(\.events))")
+        }
+        for isOn in [true, false] {
+            await MainActor.run {
+                let settings = SettingsManager.shared
+                settings.standardPathThreshold = 0.9
+                settings.decisionPipeline.disabled = isOn ? [] : [.deferredWords]
+            }
+            let words = await check(".prtqc ghbdtn")
+            XCTAssertEqual(words.map(\.shown), [isOn ? "юзкейс" : ".prtqc", "привет"], "\(words.map(\.events))")
+            XCTAssertEqual(words.flatMap(\.events).contains { $0.step == .deferredWords && $0.effect == .decided }, isOn)
+        }
     }
 
     func testOnlyLatinMixedCaseIsTakenForCode() async {

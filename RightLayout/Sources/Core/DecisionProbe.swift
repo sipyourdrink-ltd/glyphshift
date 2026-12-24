@@ -37,7 +37,6 @@ enum DecisionStep: String, CaseIterable, Sendable {
     case smartSplit
     case verifier
     case hebrewShortWords
-    case sentenceContextOverride
     case deferredWords
     case previousWordCascade
     case transliterationHints
@@ -164,7 +163,6 @@ enum ProbeNote: String, CaseIterable, Sendable {
     case verifierRejected = "Rejected: %@"
     case verifierApproved = "Approved (confidence %@)"
     case commonHebrewWord = "\"%@\" is a common Hebrew word"
-    case sentenceLanguage = "In a %@ sentence: \"%@\""
     case remembered = "Remembered until the next word (confidence %@)"
     case previousWordChanged = "The previous word \"%@\" → \"%@\""
     case previousWordStays = "The previous word stays as typed"
