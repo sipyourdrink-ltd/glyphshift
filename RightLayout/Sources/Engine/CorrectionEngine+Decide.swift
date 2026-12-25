@@ -449,7 +449,6 @@ extension CorrectionEngine {
         }
         
         // FIX: Allow Hebrew short words to bypass confidence threshold entirely
-        // They will be force-corrected later in the flow (lines 621-627)
         guard adjustedConfidence > effectiveThreshold || isHeShortWord else {
             logger.info("⏭️ Skipping correction (confidence too low after adjustment)")
             
@@ -469,175 +468,18 @@ extension CorrectionEngine {
                     decision: decision,
                     adjustedConfidence: adjustedConfidence,
                     timestamp: Date(),
-                    isFirstWord: isFirst,
-                    candidates: nil, 
-                    isAmbiguousValid: false
+                    isFirstWord: isFirst
                 )
             }
             return CorrectionResult(corrected: nil, action: .none, pendingCorrection: pendingCorrectionResult, pendingOriginal: pendingOriginalText, trackingId: nil, transliterationSuggestion: nil)
         }
         
-        // Check if the decision implies a layout correction
-        var needsCorrection = (decision.language != currentTargetLang)
-        var sourceLayout: Language = decision.language
-        var targetLayout: Language = decision.language
-        
-        switch decision.layoutHypothesis {
-        case .ru, .en, .he:
-            // Text is already in correct layout
-            needsCorrection = false
-            sourceLayout = decision.language
-        case .ruFromEnLayout:
-            needsCorrection = true
-            sourceLayout = .english
-        case .heFromEnLayout:
-            needsCorrection = true
-            sourceLayout = .english
-        case .enFromRuLayout:
-            needsCorrection = true
-            sourceLayout = .russian
-        case .enFromHeLayout:
-            needsCorrection = true
-            sourceLayout = .hebrew
-        case .heFromRuLayout:
-            needsCorrection = true
-            sourceLayout = .russian
-        case .ruFromHeLayout:
-            needsCorrection = true
-            sourceLayout = .hebrew
+        // Only corrections get here: a word typed correctly is rejected by the policy and
+        // left as typed above.
+        guard let sourceLayout = evidence.sourceLayout else {
+            return CorrectionResult(corrected: nil, action: .none, pendingCorrection: pendingCorrectionResult, pendingOriginal: pendingOriginalText, trackingId: nil, transliterationSuggestion: nil)
         }
-        
-        // Ticket 55: If we detected a valid Hebrew short word (like "lo" -> "לא"), force correction
-        if !needsCorrection && isHeShortWord {
-             logger.info("🇮🇱 Force-correcting Hebrew short word override: '\(text)' -> '\(hebrewShortWordCandidate ?? "")'")
-             needsCorrection = true
-             sourceLayout = .english 
-             targetLayout = .hebrew
-        }
-        
-        if !needsCorrection {
-            // Context override for short ambiguous tokens inside a strong sentence.
-            // Example: "vs" should become "мы" inside a Russian sentence.
-            if DecisionPipeline.isEnabled(.sentenceContextOverride),
-               let dominant = sentenceDominantLanguage,
-               dominant != decision.language,
-               sentenceWordCount >= 2,
-               text.count <= 2,
-               text.allSatisfy({ $0.isLetter }) {
-                let activeLayouts = await settings.activeLayouts
-                if let override = shortTokenDominantOverride(token: text, from: decision.language, to: dominant, activeLayouts: activeLayouts) {
-                    DecisionProbe.record(.sentenceContextOverride, .decided, .sentenceLanguage, [DecisionProbe.name(dominant), override.corrected])
-                    let (applied, transaction) = await applyCorrection(
-                        original: text,
-                        corrected: override.corrected,
-                        from: override.from,
-                        to: override.to,
-                        hypothesis: override.hypothesis,
-                        bundleId: bundleId,
-                        features: features,
-                        riskPolicy: riskPolicy
-                    )
-                    return CorrectionResult(corrected: applied, action: .applied, pendingCorrection: pendingCorrectionResult, pendingOriginal: pendingOriginalText, trackingId: transaction?.id, transaction: transaction, transliterationSuggestion: nil, confidence: adjustedConfidence, targetLanguage: override.to)
-                }
-            }
-
-            // Ticket 49: If token is valid in current layout BUT is short (<= 2) and prose,
-            // check if it has strong candidates in other languages. If so, store as Ambiguous Pending.
-            if DecisionPipeline.isEnabled(.deferredWords)
-               && text.count <= 2
-               && intent == .prose
-               && pendingWord == nil
-               && !router.isTechnicalToken(text) {
-
-                // Generate candidates for other languages
-                var strongCandidates: [Language: String] = [:]
-                let activeLayouts = await settings.activeLayouts
-
-                for target in Language.allCases where target != decision.language {
-                    // Check if conversion hits BuiltinLexicon OR high frequency unigram
-                    if let converted = LayoutMapper.shared.convertBest(text, from: decision.language, to: target, activeLayouts: activeLayouts) {
-                        // Check weak lexicon (Builtin) or Unigram
-                        let isLexicon = BuiltinLexicon.contains(converted, language: target)
-                        let isSingleWord = converted.count == 1 && LanguageDataConfig.shared.russianPrepositions.values.contains(converted.lowercased())
-                        let freq = unigramModels[target]?.score(converted) ?? 0.0
-                        let isHighFreq = freq > 0.0001 // empirical check for common words like "ну", "на", "он"
-
-                        if isLexicon || isSingleWord || isHighFreq {
-                            strongCandidates[target] = converted
-                        }
-                    }
-                }
-
-                if !strongCandidates.isEmpty {
-                    DecisionProbe.record(.deferredWords, .contributed, .remembered, [DecisionProbe.percent(1.0)])
-                    logger.info("⏳ Storing ambiguous pending token '\(text)' with candidates: \(strongCandidates)")
-                    pendingWord = PendingWord(
-                        text: text,
-                        decision: decision,
-                        adjustedConfidence: 1.0, // It was valid, so 1.0 confidence in source
-                        timestamp: Date(),
-                        isFirstWord: sentenceWordCount == 0,
-                        candidates: strongCandidates,
-                        isAmbiguousValid: true
-                    )
-                }
-            }
-
-            logger.info("ℹ️ No correction needed - text is in correct layout, but creating cycling state for manual override")
-
-            // Even if no correction needed, create cycling state so user can force-convert
-            let activeLayouts = await settings.activeLayouts
-            var alternatives: [CyclingContext.Alternative] = [
-                CyclingContext.Alternative(text: text, hypothesis: decision.layoutHypothesis)  // [0] Original (current)
-            ]
-
-            // Add conversions to other languages
-            for target in Language.allCases where target != decision.language {
-                if let alt = LayoutMapper.shared.convertBest(text, from: decision.language, to: target, activeLayouts: activeLayouts), alt != text {
-                    let hyp = hypothesisFor(source: decision.language, target: target)
-                    alternatives.append(CyclingContext.Alternative(text: alt, hypothesis: hyp))
-                }
-            }
-
-            if alternatives.count > 1 {
-                cyclingState = CyclingContext(
-                    originalText: text,
-                    alternatives: alternatives,
-                    currentIndex: 0,  // Currently showing original
-                    wasAutomatic: false,  // No auto-correction happened
-                    autoHypothesis: decision.layoutHypothesis,
-                    timestamp: Date(),
-                    trailingSeparator: "",
-                    visibleAlternativesCount: min(alternatives.count, ThresholdsConfig.shared.correction.visibleAlternativesRound1),
-                    cycleCount: 0
-                )
-            }
-
-            // Ticket 45 Fix: Ensure preposition candidates are stored as pending
-            // even if they are valid in current layout (e.g. "e" is valid English, but might be "у" in context)
-            if DecisionPipeline.isEnabled(.deferredWords),
-               pendingWord == nil && text.count == 1 && russianPrepositionMappings[text.lowercased()] != nil {
-                // Store with high confidence since it was deemed valid
-                pendingWord = PendingWord(
-                    text: text,
-                    decision: decision,
-                    adjustedConfidence: 1.0,
-                    timestamp: Date(),
-                    isFirstWord: sentenceWordCount == 0,
-                    candidates: [.russian: russianPrepositionMappings[text.lowercased()]!],
-                    isAmbiguousValid: true
-                )
-            }
-
-            let transliterationSuggestion = await maybeSuggestTransliteration(for: text, intent: intent, features: features)
-
-            // Ticket 73: Record valid word language to sentence sequence
-            if intent == .prose && !router.isTechnicalToken(text) {
-                sentenceSequence.append(decision.language)
-            }
-
-            return CorrectionResult(corrected: nil, action: .none, pendingCorrection: pendingCorrectionResult, pendingOriginal: pendingOriginalText, trackingId: nil, transliterationSuggestion: transliterationSuggestion)
-        }
+        let targetLayout = decision.language
 
         // Attempt conversion - try ALL target layout variants
         let activeLayouts = await settings.activeLayouts
@@ -714,7 +556,7 @@ extension CorrectionEngine {
             
             var finalRiskPolicy = riskPolicy
             if finalRiskPolicy == .autoApply,
-               !(await router.allowsReplacement(of: text, with: corrected, in: targetLayout == sourceLayout ? decision.language : targetLayout)) {
+               !(await router.allowsReplacement(of: text, with: corrected, in: targetLayout)) {
                 noteRefusal(of: text, as: corrected)
                 finalRiskPolicy = .reject
                 // A refused word says nothing about the language of the sentence.
@@ -1086,53 +928,26 @@ extension CorrectionEngine {
 
         var pendingCorrectionResult: String?
         var pendingOriginalText: String?
-        var cascadeApplied = false
 
-        if pending.isAmbiguousValid,
-           let candidates = pending.candidates,
-           let candidateCorrection = candidates[currentTargetLanguage],
-           editingEnvironment == .accessibility,
-           riskPolicy != .reject,
-           adjustedConfidence >= 0.68 {
-            logger.info("🌊 Cascade trigger: current confirms \(currentTargetLanguage.rawValue), correcting pending '\(pending.text)' → '\(candidateCorrection)'")
+        if adjustedConfidence > threshold,
+           currentTargetLanguage == pending.decision.layoutHypothesis.targetLanguage {
+            let boostedConfidence = pending.adjustedConfidence + contextBoostAmount
+            logger.info("🔗 Context boost: pending '\(pending.text)' \(pending.adjustedConfidence) → \(boostedConfidence)")
 
-            let hypothesis = hypothesisFor(source: .english, target: currentTargetLanguage)
-            let (_, _) = await applyCorrection(
-                original: pending.text,
-                corrected: candidateCorrection,
-                from: .english,
-                to: currentTargetLanguage,
-                hypothesis: hypothesis,
+            if boostedConfidence > threshold,
+               let corrected = await applyCorrection(
+                pending.text,
+                decision: pending.decision,
                 bundleId: bundleId,
-                riskPolicy: .autoApply
-            )
-            pendingCorrectionResult = candidateCorrection
-                pendingOriginalText = pending.text
-                cascadeApplied = true
-            DecisionProbe.record(.deferredWords, .decided, .previousWordChanged, [pending.text, candidateCorrection])
-        }
-
-        if !cascadeApplied {
-            if adjustedConfidence > threshold,
-               currentTargetLanguage == pending.decision.layoutHypothesis.targetLanguage {
-                let boostedConfidence = pending.adjustedConfidence + contextBoostAmount
-                logger.info("🔗 Context boost: pending '\(pending.text)' \(pending.adjustedConfidence) → \(boostedConfidence)")
-
-                if boostedConfidence > threshold,
-                   let corrected = await applyCorrection(
-                    pending.text,
-                    decision: pending.decision,
-                    bundleId: bundleId,
-                    riskPolicy: riskPolicy
-                   ) {
-                    if await router.allowsReplacement(of: pending.text, with: corrected, in: pending.decision.language) {
-                        pendingCorrectionResult = corrected
-                        pendingOriginalText = pending.text
-                        logger.info("✅ Pending word corrected via context boost: '\(pending.text)' → '\(corrected)'")
-                        DecisionProbe.record(.deferredWords, .decided, .previousWordChanged, [pending.text, corrected])
-                    } else {
-                        noteRefusal(of: pending.text, as: corrected, step: .deferredWords)
-                    }
+                riskPolicy: riskPolicy
+               ) {
+                if await router.allowsReplacement(of: pending.text, with: corrected, in: pending.decision.language) {
+                    pendingCorrectionResult = corrected
+                    pendingOriginalText = pending.text
+                    logger.info("✅ Pending word corrected via context boost: '\(pending.text)' → '\(corrected)'")
+                    DecisionProbe.record(.deferredWords, .decided, .previousWordChanged, [pending.text, corrected])
+                } else {
+                    noteRefusal(of: pending.text, as: corrected, step: .deferredWords)
                 }
             }
         }

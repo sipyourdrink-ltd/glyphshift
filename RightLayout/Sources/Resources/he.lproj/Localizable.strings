@@ -583,12 +583,9 @@
 "Short Hebrew words" = "מילים קצרות בעברית";
 "\"kt\" → \"לא\" with a lower bar" = "\"kt\" ← \"לא\" ברף נמוך יותר";
 "Common short Hebrew words typed on another layout are corrected even with low confidence." = "מילים עבריות קצרות ונפוצות שהוקלדו בפריסה אחרת מתוקנות גם בביטחון נמוך.";
-"Sentence language" = "שפת המשפט";
-"\"vs\" in a Russian sentence → \"мы\"" = "\"vs\" במשפט רוסי ← \"мы\"";
-"A word of one or two letters that is valid as typed is still converted when the two words before it are in another language and the conversion is a common word there." = "מילה של אות או שתיים שתקינה כפי שהוקלדה עדיין מומרת כששתי המילים שלפניה בשפה אחרת וההמרה היא מילה נפוצה בה.";
 "Deferred words" = "מילים מושהות";
 "A doubtful word waits for the next one" = "מילה מסופקת מחכה למילה הבאה";
-"A word without enough confidence is remembered and fixed afterwards if the next word confirms its language. Short words valid in several languages are remembered too." = "מילה בלי ביטחון מספיק נזכרת ומתוקנת בדיעבד אם המילה הבאה מאשרת את שפתה. גם מילים קצרות שתקינות בכמה שפות נזכרות.";
+"A word without enough confidence is remembered and fixed afterwards if the next word confirms its language." = "מילה בלי ביטחון מספיק נזכרת ומתוקנת בדיעבד אם המילה הבאה מאשרת את שפתה.";
 "Previous short word" = "המילה הקצרה הקודמת";
 "Converted together with the next word" = "מומרת יחד עם המילה הבאה";
 "When a word is replaced automatically and the word before it had one or two letters, that word is converted too if it becomes a word of the same language." = "כשמילה מוחלפת אוטומטית והמילה שלפניה הייתה בת אות או שתיים, גם היא מומרת אם היא הופכת למילה באותה שפה.";
@@ -739,7 +736,6 @@
 "Rejected: %@" = "נדחה: %@";
 "Approved (confidence %@)" = "אושר (ביטחון %@)";
 "\"%@\" is a common Hebrew word" = "\"%@\" היא מילה עברית נפוצה";
-"In a %@ sentence: \"%@\"" = "במשפט ב-%@: \"%@\"";
 "Remembered until the next word (confidence %@)" = "נזכר עד המילה הבאה (ביטחון %@)";
 "The previous word \"%@\" → \"%@\"" = "המילה הקודמת \"%@\" ← \"%@\"";
 "The previous word stays as typed" = "המילה הקודמת נשארת כפי שהוקלדה";

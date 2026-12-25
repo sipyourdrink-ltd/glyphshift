@@ -43,7 +43,6 @@ enum DecisionComponent: String, CaseIterable, Sendable {
     case punctuationKeyWords
     case smartSplit
     case hebrewShortWords
-    case sentenceContextOverride
     case deferredWords
     case previousWordCascade
 }

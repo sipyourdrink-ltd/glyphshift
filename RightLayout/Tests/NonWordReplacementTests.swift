@@ -920,9 +920,7 @@ private extension CorrectionEngine {
             ),
             adjustedConfidence: 0.6,
             timestamp: Date(),
-            isFirstWord: true,
-            candidates: nil,
-            isAmbiguousValid: false
+            isFirstWord: true
         )
     }
 }

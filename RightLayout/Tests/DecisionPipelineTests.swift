@@ -76,6 +76,13 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertEqual(DecisionPipelineSettings(stored: nil), .default)
     }
 
+    /// "Sentence language" was a switch of the page until its step was removed.
+    func testTheStoredSwitchOfTheRemovedSentenceStepIsSkipped() {
+        let settings = DecisionPipelineSettings(stored: ["disabled": ["sentenceContextOverride", "coreML"]])
+        XCTAssertEqual(settings.disabled, [.coreML])
+        XCTAssertTrue(DecisionPipelineSettings(stored: ["disabled": ["sentenceContextOverride"]]).isDefault)
+    }
+
     @MainActor
     func testRestoringDefaults() {
         let settings = SettingsManager.shared
