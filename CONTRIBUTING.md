@@ -43,6 +43,8 @@ Paths are relative to `RightLayout/`.
 | `Sources/Resources` | Layout tables, word lists and translations |
 | `Tests` | Swift tests |
 
+[docs/how-a-word-is-decided.md](docs/how-a-word-is-decided.md) says where each stage of the word check is
+and how to see why a word was decided.
 [docs/word-check-algorithm.ru.md](docs/word-check-algorithm.ru.md) describes, in Russian, the word
 check of the fork this code took changes from. Its line numbers refer to the fork.
 
