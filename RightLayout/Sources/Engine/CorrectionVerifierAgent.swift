@@ -108,9 +108,11 @@ actor CorrectionVerifierAgent {
 
         // 3. Target quality: if proposed is gibberish in target language, reject.
         // A word missing from the lists is no gibberish if the system dictionary has it.
+        // In capitals that dictionary takes any letters for a word, so such words are asked about in small letters.
         let targetScore = textScore(proposed, language: target)
+        let askedWords = proposed.split { !$0.isLetter }.map { $0 == $0.uppercased() ? $0.lowercased() : String($0) }
         if targetScore < config.verifierTargetQualityMin,
-           systemValidator.confidence(for: proposed, language: target) < 1.0 {
+           systemValidator.confidence(for: askedWords.joined(separator: " "), language: target) < 1.0 {
             logger.info("🔍 Verifier REJECT: target quality too low (\(targetScore) < \(config.verifierTargetQualityMin))")
             return VerifiedDecision(shouldApply: false, adjustedConfidence: 0.0, reason: "target_gibberish(\(String(format: "%.2f", targetScore)))")
         }

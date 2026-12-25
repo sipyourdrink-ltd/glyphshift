@@ -44,6 +44,23 @@ final class CorrectionVerifierAgentTests: XCTestCase {
         XCTAssertFalse(decision.shouldApply)
     }
 
+    /// In capitals the system dictionary takes any letters for a word.
+    func testCapitalsThatAreNoWordAreRefused() async throws {
+        try skipWithoutRussianDictionary()
+        for (original, proposed) in [("U{PI", "ГХЗШ"), ("}S}O", "ЪЫЪЩ"), ("YF:FKB }S}O", "НАЖАЛИ ЪЫЪЩ")] {
+            let decision = await verify(original, proposed)
+            XCTAssertFalse(decision.shouldApply, "\(proposed): \(decision.reason)")
+        }
+    }
+
+    func testAWordInCapitalsIsAcceptedLikeInSmallLetters() async throws {
+        try skipWithoutRussianDictionary()
+        for (original, proposed) in [("YF:FKB", "НАЖАЛИ"), ("Yf;fkb", "Нажали")] {
+            let decision = await verify(original, proposed)
+            XCTAssertTrue(decision.shouldApply, "\(proposed): \(decision.reason)")
+        }
+    }
+
     func testOneKnownWordDoesNotCarryAnUnknownOne() async throws {
         try skipWithoutRussianDictionary()
         let decision = await verify("yf;fkb ]s]o", "нажали ъыъщ")
