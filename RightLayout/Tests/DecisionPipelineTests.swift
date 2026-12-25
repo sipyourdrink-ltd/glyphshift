@@ -89,9 +89,11 @@ final class DecisionPipelineTests: XCTestCase {
             settings.correctionSoundEnabled,
             settings.minAutoCorrectWordLength,
             settings.blindAutoCorrectConfidence,
-            settings.blindReplayMaxDelay
+            settings.blindReplayMaxDelay,
+            settings.behaviorPreset
         )
         defer {
+            settings.behaviorPreset = saved.10  // before the thresholds, which it sets
             settings.isVerifierEnabled = saved.0
             settings.isFoundationModelEnabled = saved.1
             settings.holdEnterForCorrection = saved.2
@@ -122,6 +124,86 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertFalse(settings.correctionSoundEnabled)
         XCTAssertEqual(settings.autoCorrectionLimits, .default)
         XCTAssertEqual(settings.blindReplayMaxDelay, SettingsManager.defaultBlindReplayMaxDelay)
+    }
+
+    /// Changes the settings of the page one at a time: "Restore defaults" can be clicked for each
+    /// of them, and puts it back. A setting that is new on the page has to be added here to compile.
+    @MainActor
+    func testRestoringDefaultsCoversEverySettingOfThePage() {
+        let settings = SettingsManager.shared
+        let saved = (
+            settings.isEnabled, settings.isVerifierEnabled, settings.isFoundationModelEnabled, settings.holdEnterForCorrection,
+            settings.transliterationHintsEnabled, settings.autoSwitchLayout, settings.correctionSoundEnabled
+        )
+        let savedValues = (
+            settings.behaviorPreset, settings.fastPathThreshold, settings.standardPathThreshold,
+            settings.blindAutoCorrectConfidence, settings.blindReplayMaxDelay
+        )
+        defer {
+            settings.isEnabled = saved.0
+            settings.isVerifierEnabled = saved.1
+            settings.isFoundationModelEnabled = saved.2
+            settings.holdEnterForCorrection = saved.3
+            settings.transliterationHintsEnabled = saved.4
+            settings.autoSwitchLayout = saved.5
+            settings.correctionSoundEnabled = saved.6
+            settings.behaviorPreset = savedValues.0  // before the thresholds, which it sets
+            settings.fastPathThreshold = savedValues.1
+            settings.standardPathThreshold = savedValues.2
+            settings.blindAutoCorrectConfidence = savedValues.3
+            settings.blindReplayMaxDelay = savedValues.4
+        }
+        func turnOver(_ toggle: AlgorithmNode.Switch) {
+            switch toggle {
+            case .component(let component):
+                settings.setDecisionComponent(component, enabled: !settings.decisionPipeline.isEnabled(component))
+            case .setting(.autoCorrection): settings.isEnabled.toggle()
+            case .setting(.holdEnter): settings.holdEnterForCorrection.toggle()
+            case .setting(.foundationModel): settings.isFoundationModelEnabled.toggle()
+            case .setting(.verifier): settings.isVerifierEnabled.toggle()
+            case .setting(.learning): settings.isLearningEnabled.toggle()
+            case .setting(.transliterationHints): settings.transliterationHintsEnabled.toggle()
+            case .setting(.layoutSwitch): settings.autoSwitchLayout.toggle()
+            case .setting(.correctionSound): settings.correctionSoundEnabled.toggle()
+            case .alwaysOn: break
+            }
+        }
+        func change(_ control: AlgorithmNode.Control) {
+            switch control {
+            case .parameter(let parameter):
+                let range = parameter.range
+                settings.setDecisionParameter(
+                    parameter, to: parameter.defaultValue < range.upperBound ? range.upperBound : range.lowerBound)
+            case .fastPathThreshold: settings.fastPathThreshold = 0.6
+            case .standardPathThreshold: settings.standardPathThreshold = 0.6
+            case .behaviorPreset:
+                // The style alone: the thresholds it set are put back by hand.
+                let (fast, standard) = (settings.fastPathThreshold, settings.standardPathThreshold)
+                settings.behaviorPreset = .conservative
+                (settings.fastPathThreshold, settings.standardPathThreshold) = (fast, standard)
+            case .minimumWordLength: settings.minAutoCorrectWordLength = 5
+            case .blindConfidence: settings.blindAutoCorrectConfidence = 0.61
+            case .blindReplayDelay: settings.blindReplayMaxDelay = 1.9
+            }
+        }
+
+        func check(_ name: String, _ change: () -> Void) {
+            settings.resetDecisionAlgorithm()
+            XCTAssertTrue(settings.isDecisionAlgorithmDefault, "not restored before \(name)")
+            change()
+            XCTAssertFalse(settings.isDecisionAlgorithmDefault, "the button stays disabled: \(name)")
+        }
+        for node in AlgorithmDiagram.allNodes {
+            if case .alwaysOn = node.toggle {} else {
+                check(node.id) { turnOver(node.toggle) }
+            }
+            for control in node.controls {
+                check("\(node.id) \(control)") { change(control) }
+            }
+        }
+        settings.resetDecisionAlgorithm()
+        XCTAssertTrue(settings.isDecisionAlgorithmDefault)
+        XCTAssertEqual(settings.behaviorPreset, .balanced)
     }
 
     // MARK: The diagram
