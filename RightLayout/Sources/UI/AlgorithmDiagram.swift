@@ -438,7 +438,7 @@ enum AlgorithmDiagram {
                     title: "Short Hebrew words",
                     summary: "\"kt\" → \"לא\" with a lower bar",
                     detail: "Common short Hebrew words typed on another layout are corrected even with low confidence.",
-                    systemImage: "textbubble",
+                    systemImage: "text.bubble",
                     toggle: .component(.hebrewShortWords)
                 ),
                 AlgorithmNode(

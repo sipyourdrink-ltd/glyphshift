@@ -1,4 +1,5 @@
 // Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
+import AppKit
 import XCTest
 @testable import RightLayout
 
@@ -181,6 +182,11 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertEqual(Set(offered), Set(DecisionParameter.allCases))
         let ids = AlgorithmDiagram.allNodes.map(\.id)
         XCTAssertEqual(ids.count, Set(ids).count, "Node ids must be unique")
+    }
+
+    func testEveryIconOfTheDiagramExists() {
+        let icons = AlgorithmDiagram.allNodes.map(\.systemImage) + AlgorithmDiagram.outcomes.map(\.systemImage)
+        XCTAssertEqual(icons.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }, [])
     }
 
     func testTheDiagramIsTranslatedToRussian() throws {
