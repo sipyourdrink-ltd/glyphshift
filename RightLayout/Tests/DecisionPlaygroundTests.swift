@@ -267,8 +267,8 @@ final class DecisionPlaygroundTests: XCTestCase {
         }
     }
 
-    /// The thresholds of the three styles leave this word as typed; a higher "Standard path
-    /// confidence" alone is enough for the step to work. The verifier is on, as in the app: without
+    /// The thresholds of the three styles leave this word as typed; "Standard path confidence"
+    /// set to 0.9 by hand is enough for the step to work. The verifier is on, as in the app: without
     /// it the word is replaced before it gets to this step.
     func testARememberedWordIsCorrectedWhenTheNextWordConfirmsItsLanguage() async throws {
         try skipWithoutLanguageModels()
