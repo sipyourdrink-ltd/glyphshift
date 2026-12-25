@@ -102,7 +102,7 @@ final class PunctuationDisambiguationTests: XCTestCase {
         XCTAssertEqual(corrected, "привет.как дела")
     }
 
-    func testVsConvertedInRussianSentenceContext() async throws {
+    func testVsStaysInARussianSentenceUntilTheHotkey() async throws {
         _ = await engine.correctText("vtyz", phraseBuffer: "", expectedLayout: nil) // "меня"
         _ = await engine.correctText("tcnm", phraseBuffer: "", expectedLayout: nil) // "есть"
         let result = await engine.correctText("vs", phraseBuffer: "", expectedLayout: nil) // "мы"

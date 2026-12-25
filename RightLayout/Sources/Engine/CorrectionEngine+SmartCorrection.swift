@@ -376,31 +376,4 @@ extension CorrectionEngine {
         guard !words.isEmpty else { return 0.0 }
         return words.reduce(0.0) { $0 + bestWordScore($1) }
     }
-
-    // MARK: - Short Token Override
-
-    func shortTokenDominantOverride(
-        token: String,
-        from: Language,
-        to: Language,
-        activeLayouts: [String: String]
-    ) -> ShortTokenOverride? {
-        guard from != to else { return nil }
-        guard token.count <= 2 else { return nil }
-        guard token.allSatisfy({ $0.isLetter }) else { return nil }
-
-        let hyp = hypothesisFor(source: from, target: to)
-        guard hyp.rawValue.contains("_from_") else { return nil }
-
-        guard let converted = LayoutMapper.shared.convertBest(token, from: from, to: to, activeLayouts: activeLayouts),
-              converted != token else { return nil }
-
-        let sourceScore = fastWordScore(token, language: from)
-        let targetScore = fastWordScore(converted, language: to)
-
-        // Only override when the target is a clearly better/common word in the dominant language.
-        guard targetScore >= 0.70, targetScore >= sourceScore + 0.25 else { return nil }
-
-        return ShortTokenOverride(corrected: converted, hypothesis: hyp, from: from, to: to)
-    }
 }

@@ -46,6 +46,10 @@ package actor CorrectionEngine {
     // Pending word that was below threshold but might be boosted by context
     var pendingWord: PendingWord?
 
+    // What was typed for a refused replacement, in the current word and in the one before it
+    var refusedWord: String?
+    var previousRefusedWord: String?
+
     // Sentence-level language tracking for context-aware decisions
     var sentenceDominantLanguage: Language?
     var sentenceWordCount: Int = 0
@@ -103,8 +107,12 @@ package actor CorrectionEngine {
     // MARK: - Init
 
     package init(settings: SettingsManager) {
+        self.init(settings: settings, router: ConfidenceRouter(settings: settings))
+    }
+
+    init(settings: SettingsManager, router: ConfidenceRouter) {
         self.settings = settings
-        self.router = ConfidenceRouter(settings: settings)
+        self.router = router
     }
 
     // MARK: - Guards
@@ -136,11 +144,7 @@ package actor CorrectionEngine {
         let adjustedConfidence: Double
         let timestamp: Date
         let isFirstWord: Bool  // True if this was the first word in sentence
-        
-        // Ticket 49: Expanded candidates for ambiguous tokens
-        let candidates: [Language: String]? 
-        let isAmbiguousValid: Bool // True if this token was valid in source but ambiguous
-        
+
         var isValid: Bool { Date().timeIntervalSince(timestamp) < DecisionPipeline.value(.deferredTimeout) }
     }
 
@@ -190,6 +194,7 @@ package actor CorrectionEngine {
     }
 
     struct PendingSuggestion: Sendable {
+        let id = UUID()
         let original: String
         let corrected: String
         let from: Language
@@ -236,13 +241,6 @@ package actor CorrectionEngine {
     struct CompoundPart: Sendable {
         let isWord: Bool
         let text: String
-    }
-
-    struct ShortTokenOverride: Sendable {
-        let corrected: String
-        let hypothesis: LanguageHypothesis
-        let from: Language
-        let to: Language
     }
 
     /// State for cycling through alternatives on repeated hotkey presses

@@ -152,7 +152,7 @@ public final class SettingsManager: ObservableObject {
     }
 
     /// Puts every part of the word check back to its default, including the parts that
-    /// have a setting of their own and the thresholds of the routing paths.
+    /// have a setting of their own, the correction style and the thresholds it sets.
     func resetDecisionAlgorithm() {
         decisionPipeline = .default
         isEnabled = true
@@ -163,9 +163,35 @@ public final class SettingsManager: ObservableObject {
         transliterationHintsEnabled = false
         autoSwitchLayout = true
         correctionSoundEnabled = false
-        let (fast, standard) = behaviorPreset.thresholds
-        fastPathThreshold = fast
-        standardPathThreshold = standard
+        behaviorPreset = Self.defaultBehaviorPreset
+        resetAutoCorrectionLimits()
+    }
+
+    /// Whether everything `resetDecisionAlgorithm` resets has its default already.
+    var isDecisionAlgorithmDefault: Bool {
+        let (fast, standard) = Self.defaultBehaviorPreset.thresholds
+        return decisionPipeline.isDefault
+            && isEnabled
+            && isVerifierEnabled
+            && isFoundationModelEnabled
+            && isLearningEnabled
+            && !holdEnterForCorrection
+            && !transliterationHintsEnabled
+            && autoSwitchLayout
+            && !correctionSoundEnabled
+            && behaviorPreset == Self.defaultBehaviorPreset
+            && minAutoCorrectWordLength == AutoCorrectionLimits.default.minimumWordLength
+            && abs(blindAutoCorrectConfidence - AutoCorrectionLimits.default.blindConfidence) < 0.001
+            && abs(blindReplayMaxDelay - Self.defaultBlindReplayMaxDelay) < 0.001
+            && abs(fastPathThreshold - fast) < 0.001
+            && abs(standardPathThreshold - standard) < 0.001
+    }
+
+    /// Which words are corrected without asking, and how long a pause may be before retyping.
+    func resetAutoCorrectionLimits() {
+        minAutoCorrectWordLength = AutoCorrectionLimits.default.minimumWordLength
+        blindAutoCorrectConfidence = AutoCorrectionLimits.default.blindConfidence
+        blindReplayMaxDelay = Self.defaultBlindReplayMaxDelay
     }
 
     // MARK: - Working languages
@@ -326,6 +352,8 @@ public final class SettingsManager: ObservableObject {
         }
     }
     
+    static let defaultBehaviorPreset: BehaviorPreset = .balanced
+
     @Published var behaviorPreset: BehaviorPreset {
         didSet {
             UserDefaults.standard.set(behaviorPreset.rawValue, forKey: "behaviorPreset")
@@ -477,8 +505,8 @@ public final class SettingsManager: ObservableObject {
         self.blindReplayMaxDelay = storedMaxDelay.clamped(to: Self.blindReplayMaxDelayRange)
         
         // Ticket 68: Behavior Preset
-        let presetRaw = UserDefaults.standard.string(forKey: "behaviorPreset") ?? "balanced"
-        self.behaviorPreset = BehaviorPreset(rawValue: presetRaw) ?? .balanced
+        let presetRaw = UserDefaults.standard.string(forKey: "behaviorPreset") ?? ""
+        self.behaviorPreset = BehaviorPreset(rawValue: presetRaw) ?? Self.defaultBehaviorPreset
         
         let appLangRaw = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
         self.appLanguage = AppLanguage(rawValue: appLangRaw) ?? .system

@@ -442,18 +442,10 @@ enum AlgorithmDiagram {
                     toggle: .component(.hebrewShortWords)
                 ),
                 AlgorithmNode(
-                    id: "sentenceContextOverride",
-                    title: "Sentence language",
-                    summary: "\"vs\" in a Russian sentence → \"мы\"",
-                    detail: "A word of one or two letters that is valid as typed is still converted when the two words before it are in another language and the conversion is a common word there.",
-                    systemImage: "text.alignleft",
-                    toggle: .component(.sentenceContextOverride)
-                ),
-                AlgorithmNode(
                     id: "deferredWords",
                     title: "Deferred words",
                     summary: "A doubtful word waits for the next one",
-                    detail: "A word without enough confidence is remembered and fixed afterwards if the next word confirms its language. Short words valid in several languages are remembered too.",
+                    detail: "A word without enough confidence is remembered and fixed afterwards if the next word confirms its language.",
                     systemImage: "clock.arrow.circlepath",
                     toggle: .component(.deferredWords),
                     controls: [

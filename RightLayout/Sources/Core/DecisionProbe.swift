@@ -1,3 +1,4 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
 import Foundation
 
 /// A block of the Algorithm page, as the word check reports what it did.
@@ -36,7 +37,6 @@ enum DecisionStep: String, CaseIterable, Sendable {
     case smartSplit
     case verifier
     case hebrewShortWords
-    case sentenceContextOverride
     case deferredWords
     case previousWordCascade
     case transliterationHints
@@ -151,6 +151,7 @@ enum ProbeNote: String, CaseIterable, Sendable {
     case policyNotCorrection = "Not a correction"
     case shorterThanMinimum = "Shorter than %@ letters: hotkey only"
     case blindPunctuated = "Punctuated, and the app's text can't be read back: a suggestion at most"
+    case replacementNotAWord = "\"%@\" is not a word: kept as typed"
     case learnedSuggestion = "Learned caution: a suggestion instead of a replacement"
     case learnedHotkey = "Learned caution: hotkey only"
     case nothingLearned = "Nothing learned against it"
@@ -162,7 +163,6 @@ enum ProbeNote: String, CaseIterable, Sendable {
     case verifierRejected = "Rejected: %@"
     case verifierApproved = "Approved (confidence %@)"
     case commonHebrewWord = "\"%@\" is a common Hebrew word"
-    case sentenceLanguage = "In a %@ sentence: \"%@\""
     case remembered = "Remembered until the next word (confidence %@)"
     case previousWordChanged = "The previous word \"%@\" → \"%@\""
     case previousWordStays = "The previous word stays as typed"

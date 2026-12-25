@@ -245,6 +245,39 @@ final class CorrectionDecisionPolicyTests: XCTestCase {
         }
     }
 
+    /// The engine's long way relies on this: only corrections get past the policy, so it
+    /// has no step for words left as typed.
+    func testAWordTypedAsIntendedIsNeverReplaced() {
+        let decision = LanguageDecision(language: .english, layoutHypothesis: .en, confidence: 1, scores: [.en: 1])
+        for tokenKind in [DecisionTokenKind.plain, .short, .punctuated, .mixed, .technical] {
+            for isWhitelistedShort in [false, true] {
+                let evidence = DecisionEvidence(
+                    original: "vs",
+                    decision: decision,
+                    confidence: 1,
+                    winnerMargin: 1,
+                    primaryCandidate: DecisionEvidenceCandidate(hypothesis: .en, score: 1),
+                    secondaryCandidate: nil,
+                    tokenKind: tokenKind,
+                    convertedText: "мы",
+                    sourceLayout: nil,
+                    targetLanguage: .english,
+                    isCorrection: false,
+                    isWhitelistedShort: isWhitelistedShort
+                )
+                for environment in [EditingEnvironment.accessibility, .nonAccessibility, .secureReadBlind] {
+                    for preset in SettingsManager.BehaviorPreset.allCases {
+                        XCTAssertEqual(
+                            CorrectionDecisionPolicy.evaluate(evidence: evidence, environment: environment, preset: preset),
+                            .reject,
+                            "\(tokenKind) \(environment) (\(preset))"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     func testBlindRetypeTakesTheLettersOfTheConvertedWord() {
         XCTAssertEqual(EventMonitor.blindReplayWord(original: "Yf;fk ", replacement: "Нажал").map(String.init), "Нажал")
         XCTAssertEqual(EventMonitor.blindReplayWord(original: "Cgfcb,j! ", replacement: "Спасибо!").map(String.init), "Спасибо")

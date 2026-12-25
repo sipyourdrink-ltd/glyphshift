@@ -44,7 +44,7 @@ struct AlgorithmSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .secondaryActionButton()
-                .disabled(isDefault)
+                .disabled(settings.isDecisionAlgorithmDefault)
             )
         ) {
             PlaygroundPanel(model: playground)
@@ -71,21 +71,6 @@ struct AlgorithmSettingsView: View {
         .onReceive(settings.objectWillChange) { _ in
             playground.schedule()
         }
-    }
-
-    private var isDefault: Bool {
-        let (fast, standard) = settings.behaviorPreset.thresholds
-        return settings.decisionPipeline.isDefault
-            && settings.isEnabled
-            && settings.isVerifierEnabled
-            && settings.isFoundationModelEnabled
-            && settings.isLearningEnabled
-            && !settings.holdEnterForCorrection
-            && !settings.transliterationHintsEnabled
-            && settings.autoSwitchLayout
-            && !settings.correctionSoundEnabled
-            && abs(settings.fastPathThreshold - fast) < 0.001
-            && abs(settings.standardPathThreshold - standard) < 0.001
     }
 
     @ViewBuilder

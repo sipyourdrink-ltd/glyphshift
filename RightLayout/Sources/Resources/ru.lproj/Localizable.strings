@@ -593,12 +593,9 @@
 "Short Hebrew words" = "Короткие слова иврита";
 "\"kt\" → \"לא\" with a lower bar" = "«kt» → «לא» с пониженным порогом";
 "Common short Hebrew words typed on another layout are corrected even with low confidence." = "Частые короткие слова иврита, набранные в другой раскладке, исправляются даже при низкой уверенности.";
-"Sentence language" = "Язык предложения";
-"\"vs\" in a Russian sentence → \"мы\"" = "«vs» в русском предложении → «мы»";
-"A word of one or two letters that is valid as typed is still converted when the two words before it are in another language and the conversion is a common word there." = "Слово из одной-двух букв, верное как набрано, всё равно конвертируется, если два слова перед ним на другом языке и конвертация — частое слово этого языка.";
 "Deferred words" = "Отложенные слова";
 "A doubtful word waits for the next one" = "Сомнительное слово ждёт следующего";
-"A word without enough confidence is remembered and fixed afterwards if the next word confirms its language. Short words valid in several languages are remembered too." = "Слово без достаточной уверенности запоминается и исправляется задним числом, если следующее слово подтвердит язык. Запоминаются и короткие слова, верные в нескольких языках.";
+"A word without enough confidence is remembered and fixed afterwards if the next word confirms its language." = "Слово без достаточной уверенности запоминается и исправляется задним числом, если следующее слово подтвердит язык.";
 "Previous short word" = "Предыдущее короткое слово";
 "Converted together with the next word" = "Конвертируется вместе со следующим словом";
 "When a word is replaced automatically and the word before it had one or two letters, that word is converted too if it becomes a word of the same language." = "Когда слово заменено автоматически, а предыдущее было из одной-двух букв, оно тоже конвертируется, если становится словом того же языка.";
@@ -739,6 +736,7 @@
 "Not a correction" = "Не исправление";
 "Shorter than %@ letters: hotkey only" = "Короче %@ букв: только горячей клавишей";
 "Punctuated, and the app's text can't be read back: a suggestion at most" = "Со знаками, а текст приложения нельзя прочитать: самое большее подсказка";
+"\"%@\" is not a word: kept as typed" = "«%@» — не слово: оставлено как набрано";
 "Learned caution: a suggestion instead of a replacement" = "Выученная осторожность: подсказка вместо замены";
 "Learned caution: hotkey only" = "Выученная осторожность: только горячей клавишей";
 "Nothing learned against it" = "Ничего против не выучено";
@@ -748,7 +746,6 @@
 "Rejected: %@" = "Отклонено: %@";
 "Approved (confidence %@)" = "Одобрено (уверенность %@)";
 "\"%@\" is a common Hebrew word" = "«%@» — частое слово иврита";
-"In a %@ sentence: \"%@\"" = "В предложении на %@: «%@»";
 "Remembered until the next word (confidence %@)" = "Запомнено до следующего слова (уверенность %@)";
 "The previous word \"%@\" → \"%@\"" = "Предыдущее слово «%@» → «%@»";
 "The previous word stays as typed" = "Предыдущее слово остаётся как набрано";
