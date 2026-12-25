@@ -17,7 +17,7 @@ struct AlgorithmSettingsView: View {
     }
 
     private var offCount: Int {
-        AlgorithmDiagram.allNodes.filter { !isOn($0) }.count
+        AlgorithmDiagram.allNodes.filter(settings.isTurnedOff).count
     }
 
     private var issues: [AppStatusIssue] {
@@ -94,9 +94,10 @@ struct AlgorithmSettingsView: View {
         StageBox(
             stage: stage,
             number: number,
-            onCount: stage.nodes.filter(isOn).count,
+            onCount: stage.nodes.filter(settings.isOn).count,
+            hasTurnedOff: stage.nodes.contains(where: settings.isTurnedOff),
             selectedNodeId: selectedNodeId,
-            isOn: isOn,
+            isOn: settings.isOn,
             isTuned: isTuned,
             binding: { binding(for: $0) },
             onSelect: { node in
@@ -110,7 +111,8 @@ struct AlgorithmSettingsView: View {
             if let selected {
                 NodeInspector(
                     node: selected,
-                    isOn: isOn(selected),
+                    isOn: settings.isOn(selected),
+                    isTurnedOff: settings.isTurnedOff(selected),
                     events: trace.map { trace in selected.step.flatMap { trace[$0] } ?? [] },
                     onClose: {
                         withAnimation(Theme.Motion.fast) { selectedNodeId = nil }
@@ -121,17 +123,6 @@ struct AlgorithmSettingsView: View {
     }
 
     // MARK: Switches
-
-    private func isOn(_ node: AlgorithmNode) -> Bool {
-        switch node.toggle {
-        case .component(let component):
-            return settings.decisionPipeline.isEnabled(component)
-        case .setting(let setting):
-            return value(of: setting)
-        case .alwaysOn:
-            return true
-        }
-    }
 
     /// Whether a parameter of the node differs from its default.
     private func isTuned(_ node: AlgorithmNode) -> Bool {
@@ -152,24 +143,11 @@ struct AlgorithmSettingsView: View {
             )
         case .setting(let setting):
             return Binding(
-                get: { value(of: setting) },
+                get: { settings.value(of: setting) },
                 set: { setValue($0, of: setting) }
             )
         case .alwaysOn:
             return nil
-        }
-    }
-
-    private func value(of setting: AlgorithmNode.SettingSwitch) -> Bool {
-        switch setting {
-        case .autoCorrection: return settings.isEnabled
-        case .holdEnter: return settings.holdEnterForCorrection
-        case .foundationModel: return settings.isFoundationModelEnabled
-        case .verifier: return settings.isVerifierEnabled
-        case .learning: return settings.isLearningEnabled
-        case .transliterationHints: return settings.transliterationHintsEnabled
-        case .layoutSwitch: return settings.autoSwitchLayout
-        case .correctionSound: return settings.correctionSoundEnabled
         }
     }
 
@@ -187,12 +165,44 @@ struct AlgorithmSettingsView: View {
     }
 }
 
+extension SettingsManager {
+    func isOn(_ node: AlgorithmNode) -> Bool {
+        switch node.toggle {
+        case .component(let component):
+            return decisionPipeline.isEnabled(component)
+        case .setting(let setting):
+            return value(of: setting)
+        case .alwaysOn:
+            return true
+        }
+    }
+
+    /// The user turned the part off; a part that is off by default doesn't count.
+    func isTurnedOff(_ node: AlgorithmNode) -> Bool {
+        node.isOnByDefault && !isOn(node)
+    }
+
+    fileprivate func value(of setting: AlgorithmNode.SettingSwitch) -> Bool {
+        switch setting {
+        case .autoCorrection: return isEnabled
+        case .holdEnter: return holdEnterForCorrection
+        case .foundationModel: return isFoundationModelEnabled
+        case .verifier: return isVerifierEnabled
+        case .learning: return isLearningEnabled
+        case .transliterationHints: return transliterationHintsEnabled
+        case .layoutSwitch: return autoSwitchLayout
+        case .correctionSound: return correctionSoundEnabled
+        }
+    }
+}
+
 // MARK: - Stage
 
 private struct StageBox<Inspector: View>: View {
     let stage: AlgorithmStage
     let number: Int?
     let onCount: Int
+    let hasTurnedOff: Bool
     let selectedNodeId: String?
     let isOn: (AlgorithmNode) -> Bool
     let isTuned: (AlgorithmNode) -> Bool
@@ -232,7 +242,7 @@ private struct StageBox<Inspector: View>: View {
                 Text(UIStrings.format("%d of %d on", onCount, stage.nodes.count))
                     .font(Theme.Typography.meta())
                     .monospacedDigit()
-                    .foregroundStyle(onCount == stage.nodes.count ? Theme.Color.textMeta : Theme.Color.warning)
+                    .foregroundStyle(hasTurnedOff ? Theme.Color.warning : Theme.Color.textMeta)
             }
 
             LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.sm) {
@@ -408,6 +418,8 @@ private struct NodeCard: View {
 private struct NodeInspector: View {
     let node: AlgorithmNode
     let isOn: Bool
+    /// Off, although it is on by default.
+    let isTurnedOff: Bool
     /// What the block did with the test field's word; nil without one.
     let events: [DecisionProbeEvent]?
     let onClose: () -> Void
@@ -440,7 +452,7 @@ private struct NodeInspector: View {
                     .foregroundStyle(Theme.Color.textMeta)
             }
 
-            if !isOn {
+            if isTurnedOff {
                 Label(UIStrings.text("Turned off: words are checked without this part."), systemImage: "exclamationmark.triangle.fill")
                     .font(Theme.Typography.meta())
                     .foregroundStyle(Theme.Color.warning)

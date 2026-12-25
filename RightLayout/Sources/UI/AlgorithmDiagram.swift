@@ -30,6 +30,16 @@ struct AlgorithmNode: Identifiable {
         case transliterationHints
         case layoutSwitch
         case correctionSound
+
+        /// The other three stay off until the user turns them on.
+        var isOnByDefault: Bool {
+            switch self {
+            case .autoCorrection, .foundationModel, .verifier, .learning, .layoutSwitch:
+                return true
+            case .holdEnter, .transliterationHints, .correctionSound:
+                return false
+            }
+        }
     }
 
     /// A value of the part that can be changed.
@@ -54,6 +64,11 @@ struct AlgorithmNode: Identifiable {
     var controls: [Control] = []
     /// The part can settle the decision by itself, and the rest of the check is skipped.
     var decidesAlone = false
+
+    var isOnByDefault: Bool {
+        if case .setting(let setting) = toggle { return setting.isOnByDefault }
+        return true
+    }
 
     /// How the word check names this part when it reports what it did.
     var step: DecisionStep? {
