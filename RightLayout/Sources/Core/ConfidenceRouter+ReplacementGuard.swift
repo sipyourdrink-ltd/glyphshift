@@ -11,8 +11,11 @@ extension ConfidenceRouter {
     private static let sentenceMarks: Set<Character> = [".", ",", "!", "?", ":"]
     /// Endings behind a mark that no bundled list has as words: "it'll", "I'd", "ну-ка".
     private static let boundEndings: [Language: [String]] = [.english: ["'d", "'ll", "'ve"], .russian: ["-ка"]]
-    /// Abbreviations of single letters with dots, from the first letter to the last. No list has them.
-    private static let dottedAbbreviations: Set<String> = ["e.g", "i.e", "a.m", "p.m", "u.s"]
+    /// Abbreviations of single letters with dots, from the first letter to the last, in small
+    /// letters or capitals. No list has them.
+    private static let dottedAbbreviations: Set<String> = [
+        "e.g", "i.e", "a.m", "p.m", "u.s", "p.s", "p.p.s", "n.b", "a.k.a", "r.i.p",
+    ]
 
     /// Whether `typed` may be replaced with `replacement` without being asked.
     ///
@@ -40,7 +43,8 @@ extension ConfidenceRouter {
         if hasHebrewMarkBetweenForeignLetters(replacement)
             || hasWordOutsideOneAlphabet(replacement, typedAs: typed) { return false }
         if isKnownReplacement(replacement, language: target)
-            || areKnownWords(replacement, typedAs: typed, language: target) { return true }
+            || areKnownWords(replacement, typedAs: typed, language: target)
+            || (target == .english && areDottedCapitals(replacement, typedAs: typed)) { return true }
 
         // Whatever the models make of its letters, "שי,/הד" is not a word, and neither is "u,".
         guard isWordShaped(replacement, marks: Self.joiningMarks),
@@ -119,6 +123,26 @@ extension ConfidenceRouter {
         return isWordShaped(text, marks: Self.compoundMarks)
             && !isSingleLetters(text, language: language, besideSeparator: besideSeparator)
             && wordValidator.confidence(for: withoutBoundEnding(text, language: language), language: language) >= 1.0
+    }
+
+    /// Whether `text`, punctuation around it aside, is capitals with dots between them: "P.S.",
+    /// "U.K.", "J.R.R.". The dots have to come from a small letter, as from the "ю" of "ЗюЫю":
+    /// typed as dots, they can stand in Russian initials, and a capital "Ю" in "ЛЮЛЮ". Two
+    /// capitals need the last dot as well: "N.P" is how "ТюЗ" reads.
+    private func areDottedCapitals(_ text: String, typedAs typed: String) -> Bool {
+        let pairs = Array(zip(typed, text))
+        guard typed.count == text.count,
+              let first = pairs.firstIndex(where: { $0.1.isLetter }),
+              let last = pairs.lastIndex(where: { $0.1.isLetter }), last > first else { return false }
+        // Hebrew letters are neither small nor capital.
+        func isDot(_ pair: (Character, Character)) -> Bool {
+            pair.1 == "." && pair.0.isLetter && !pair.0.isUppercase
+        }
+        let alternate = pairs[first...last].enumerated().allSatisfy { offset, pair in
+            offset.isMultiple(of: 2) ? pair.1.isUppercase : isDot(pair)
+        }
+        let endsWithDot = last + 1 < pairs.count && isDot(pairs[last + 1])
+        return alternate && (endsWithDot || last - first > 2)
     }
 
     /// The word before one of the `boundEndings` of `text`, or `text` when it has none. The

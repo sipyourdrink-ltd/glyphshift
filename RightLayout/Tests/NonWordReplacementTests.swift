@@ -177,7 +177,10 @@ final class NonWordReplacementTests: XCTestCase {
         for (typed, replacement, target) in [
             ("тэг", "n'u", Language.english), ("гб", "u,", .english), ("пб", "g,", .english), ("wd", "׳ג", .hebrew),
             ("d-s", "ג-ד", .hebrew), ("dws", "ג'ד", .hebrew), ("d\"s\"r", "ג\"ד\"ר", .hebrew),
-            ("гюпю", "u.g.", .english),
+            ("гюпю", "u.g.", .english), ("Гюпю", "U.g.", .english), ("люк", "k.r", .english), ("Ию", "B.", .english),
+            ("люлю", "k.k.", .english), ("ТюЗ", "N.P", .english), ("А.С.", "A.S.", .english), ("ПРюДАю", "GH.LF.", .english),
+            ("ТюЗ.", "N.P.", .english), ("ТюЗ.", "N.P/", .english), ("ЛЮЛЮ", "K.K.", .english),
+            ("ГюЛю", "U.K..", .english), ("PץSץ", "П.С.", .russian),
         ] {
             let allowed = await router.allowsReplacement(of: typed, with: replacement, in: target)
             XCTAssertFalse(allowed, replacement)
@@ -186,6 +189,9 @@ final class NonWordReplacementTests: XCTestCase {
             ("Шэь", "I'm", Language.english), ("Шэв", "I'd", .english), ("Ш,", "I,", .english),
             ("dw", "ג'", .hebrew), ("s\"r", "ד\"ר", .hebrew),
             ("уюпю", "e.g.", .english), ("шюую", "i.e.", .english), ("ГюЫю", "U.S.", .english), ("зюь", "p.m", .english),
+            ("ЗюЫю", "P.S.", .english), ("ГюЛю", "U.K.", .english), ("ОюКюКю", "J.R.R.", .english), ("ЭЗюЫюЭ", "\"P.S.\"", .english),
+            ("ГюЫюФ", "U.S.A", .english), ("зюыю", "p.s.", .english), ("фюлюфю", "a.k.a.", .english),
+            ("зюзюыю", "p.p.s.", .english), ("тюию", "n.b.", .english), ("кюшюзю", "r.i.p.", .english), ("UץKץ", "U.K.", .english),
             ("Эуюпю", "\"e.g.", .english), ("хуюпю", "[e.g.", .english), ("ЭГюЫюЭ", "\"U.S.\"", .english),
         ] {
             let allowed = await router.allowsReplacement(of: typed, with: replacement, in: target)
@@ -286,12 +292,14 @@ final class NonWordReplacementTests: XCTestCase {
     func testDottedAbbreviationsAreRepaired() async throws {
         try skipWithoutTrigramModels("en", "ru")
         await assertRepaired([("уюпю", .russian, "e.g."), ("шюую", .russian, "i.e."), ("ГюЫю", .russian, "U.S.")])
+        await assertRepaired([("ЗюЫю", .russian, "P.S."), ("ГюЛю", .russian, "U.K."), ("КюШюЗю", .russian, "R.I.P."), ("зюыю", .russian, "p.s.")])
         await assertRepaired([("Эуюпю", .russian, "\"e.g."), ("хуюпю", .russian, "[e.g."), ("ЭГюЫю", .russian, "\"U.S.")])
     }
 
     func testRussianAbbreviationsAreNotTurnedIntoSingleLetters() async throws {
         try skipWithoutTrigramModels("en", "ru")
         await assertKept([("тэг", .russian), ("гб", .russian), ("тб", .russian), ("пб", .russian)])
+        await assertKept([("люлю", .russian), ("Люлю", .russian), ("сюсю", .russian), ("ТюЗ", .russian)])
     }
 
     func testKnownWordsAroundASeparatorTypedAsItselfAreAllowed() async {
