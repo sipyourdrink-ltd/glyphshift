@@ -132,6 +132,10 @@ public final class EventMonitor {
     package var skipPIDCheck = false
     package var skipSecureInputCheck = false
     package var skipEventPosting = false
+    /// Answers the hotkey as a field that can't be read back would (tests).
+    package var hidesFieldTextForTesting = false
+    /// Fails every replacement, as an app that doesn't take the text would (tests).
+    package var failsReplacementsForTesting = false
 
     /// Fed synthetic keys (tests). Apps activated on the Mac running the tests aren't
     /// where these keys are typed.
@@ -186,6 +190,9 @@ public final class EventMonitor {
     private var heldEnterSeq: UInt64 = 0
     /// After a correction made on Enter, the next Enter goes straight through.
     private var passNextEnter = false
+    /// Enter or Tab went to the app after the last word: it may have been sent, or be in
+    /// another field. A letter typed since doesn't change that: it can be erased again.
+    private var enterOrTabSinceLastWord = false
     private let keyEventPoster = CGEventPoster()
     /// Keystrokes typed while a correction is applied, presses and releases in the order
     /// they came, let through once it is done.
@@ -682,10 +689,11 @@ public final class EventMonitor {
             return holdEnter(keyCode: keyCode, flags: flags, proxy: proxy, now: now)
         }
 
-        guard let chars = charEncoder.encode(event: event), !chars.isEmpty else {
+        guard let encoded = charEncoder.encode(event: event), !encoded.isEmpty else {
             cancelStandaloneOptionTap()
             return Unmanaged.passUnretained(event)
         }
+        let chars = Self.controlKeyText[encoded] ?? encoded
 
         cancelStandaloneOptionTap()
 
@@ -717,6 +725,12 @@ public final class EventMonitor {
 
         if isWordBoundaryTrigger(chars) {
             let token = inputSession.typedToken
+            if !token.isEmpty {
+                enterOrTabSinceLastWord = false
+            }
+            if chars.contains(where: \.isNewline) || Self.isTabSeparator(chars) {
+                enterOrTabSinceLastWord = true
+            }
             inputSession.typedToken = ""
             boundaryGeneration &+= 1
             bumpSessionMutation(at: now)
@@ -992,6 +1006,7 @@ public final class EventMonitor {
 
     private func postHeldEnter(_ held: HeldEnter, proxy: CGEventTapProxy?) {
         releasedEnterCount += 1
+        enterOrTabSinceLastWord = true
         guard !skipEventPosting else { return }
         keyEventPoster.postKeyEvent(keyCode: held.keyCode, flags: held.flags, proxy: proxy)
     }
@@ -1242,10 +1257,10 @@ public final class EventMonitor {
                 if switchedEarly {
                     revertInputSource(to: layoutBeforeSwitch)
                 }
-                if generation != boundaryGeneration || !inputSession.typedToken.isEmpty {
-                    preserveCommittedBoundaryIfNeeded(token: token, separator: separator)
-                    await engine.resetCycling()
-                }
+                // The word stays as typed, and is the last one now: with the one before it
+                // still remembered as such, the hotkey retyped that one over this.
+                preserveCommittedBoundaryIfNeeded(token: token, separator: separator)
+                await engine.resetCycling()
                 return false
             }
             if Self.tabIsMissingFromField(separator: separator, fieldShowsSeparator: combinedVerification.includesSeparator) {
@@ -1283,6 +1298,7 @@ public final class EventMonitor {
                 if switchedEarly {
                     revertInputSource(to: layoutBeforeSwitch)
                 }
+                await rememberWordAfterFailedReplacement(token: token, replacement: outputToken, separator: separator)
                 return false
             }
 
@@ -1433,19 +1449,7 @@ public final class EventMonitor {
                 if switchedEarly {
                     revertInputSource(to: layoutBeforeSwitch)
                 }
-                // The word is still there as typed: let the hotkey correct it rather
-                // than "undo" a correction that never happened.
-                await engine.resetCycling()
-                if !inputSession.isDirty {
-                    // Unless the app made the replacement and only failed to show it in
-                    // time: the field, read again, then ends with the correction. Taking the
-                    // typed word for the last one made the next word's check fail ("e dfc"
-                    // against "у dfc"), and that word wasn't corrected.
-                    let shown = Self.textBeforeCaret(in: inputSession.lastVerifiedSnapshot, endsWith: candidate.replacement + separator)
-                        ? candidate.replacement
-                        : token
-                    lastCommittedToken = CommittedTokenContext(token: shown, separator: separator)
-                }
+                await rememberWordAfterFailedReplacement(token: token, replacement: candidate.replacement, separator: separator)
                 return false
             }
 
@@ -2045,6 +2049,8 @@ public final class EventMonitor {
             typedTailTransform: typedTailTransform
         )
 
+        // What is replaced stands in the field, and is the last word from now on.
+        enterOrTabSinceLastWord = false
         let result = await applyRequest(request, proxy: proxy)
         guard let result, !result.needsResync else {
             runtimeState = .dirtyNeedsResync
@@ -2135,6 +2141,7 @@ public final class EventMonitor {
     private func applyRequest(_ request: TextEditRequest, proxy: CGEventTapProxy?) async -> TextEditResult? {
         activeSyntheticTransactions += 1
         defer { activeSyntheticTransactions = max(0, activeSyntheticTransactions - 1) }
+        guard !failsReplacementsForTesting else { return nil }
 
         do {
             let result = try await replacementService.replace(request, proxy: proxy)
@@ -2173,7 +2180,7 @@ public final class EventMonitor {
         guard !expectedText.isEmpty else { return nil }
 
         if skipEventPosting || skipPIDCheck {
-            return syntheticVerifiedContext(for: expectedText)
+            return hidesFieldTextForTesting ? nil : syntheticVerifiedContext(for: expectedText)
         }
 
         // Wait for a host that is still catching up with the last keystrokes.
@@ -2276,7 +2283,7 @@ public final class EventMonitor {
 
         if skipEventPosting || skipPIDCheck {
             let trailingText = inputSession.typedToken
-            guard allowTrailingText || trailingText.isEmpty else { return nil }
+            guard !hidesFieldTextForTesting, allowTrailingText || trailingText.isEmpty else { return nil }
             return BoundaryVerification(
                 context: syntheticVerifiedContext(for: committedText + trailingText),
                 includesSeparator: true,
@@ -2463,6 +2470,9 @@ public final class EventMonitor {
         hostRuntimeProfile: HostRuntimeProfile
     ) -> Bool {
         guard !expectedText.isEmpty else { return false }
+        // What stands behind the word is typed again with it, and an Enter would send it.
+        guard !expectedText.contains(where: \.isNewline),
+              !Self.isTabSeparator(expectedText) else { return false }
         guard hostRuntimeProfile.allowsManualLastWordReplay else { return false }
         guard !inputSession.isDirty, activeSyntheticTransactions == 0 else { return false }
 
@@ -2470,6 +2480,10 @@ public final class EventMonitor {
         if inputSession.typedToken == expectedText {
             return now.timeIntervalSince(lastKeyTime ?? .distantPast) <= 4.0
         }
+
+        // In a field that can't be read back, the Enter may have sent the message, and a Tab may
+        // have moved to the next field: the word would be typed where it never was.
+        guard !enterOrTabSinceLastWord else { return false }
 
         if let transaction = lastCommittedTransaction, transaction.visibleText == expectedText {
             return now.timeIntervalSince(transaction.timestamp) <= 10.0
@@ -2783,6 +2797,21 @@ public final class EventMonitor {
         return CommittedTokenContext(token: token, separator: "")
     }
 
+    /// The word is still there as typed: let the hotkey correct it rather than "undo" a
+    /// correction that never happened.
+    private func rememberWordAfterFailedReplacement(token: String, replacement: String, separator: String) async {
+        await engine.resetCycling()
+        guard !inputSession.isDirty else { return }
+        // Unless the app made the replacement and only failed to show it in time: the
+        // field, read again, then ends with the correction. Taking the typed word for the
+        // last one made the next word's check fail ("e dfc" against "у dfc"), and that
+        // word wasn't corrected.
+        let shown = Self.textBeforeCaret(in: inputSession.lastVerifiedSnapshot, endsWith: replacement + separator)
+            ? replacement
+            : token
+        lastCommittedToken = CommittedTokenContext(token: shown, separator: separator)
+    }
+
     private func preserveCommittedBoundaryIfNeeded(token: String, separator: String) {
         guard !inputSession.isDirty else { return }
 
@@ -2915,6 +2944,10 @@ public final class EventMonitor {
             || ch == "-"
             || ch == "—"
     }
+
+    /// The keypad's Enter and Shift-Tab come as control characters that are not whitespace;
+    /// as such they became part of the word.
+    private static let controlKeyText = ["\u{3}": "\r", "\u{19}": "\t"]
 
     private static let navigationKeys: Set<CGKeyCode> = [123, 124, 125, 126, 115, 119, 116, 121, 117]
 
