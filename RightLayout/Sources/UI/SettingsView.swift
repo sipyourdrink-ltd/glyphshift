@@ -453,9 +453,7 @@ private struct AutoCorrectionLimitsSection: View {
             HStack {
                 Spacer()
                 Button {
-                    settings.minAutoCorrectWordLength = AutoCorrectionLimits.default.minimumWordLength
-                    settings.blindAutoCorrectConfidence = AutoCorrectionLimits.default.blindConfidence
-                    settings.blindReplayMaxDelay = SettingsManager.defaultBlindReplayMaxDelay
+                    settings.resetAutoCorrectionLimits()
                 } label: {
                     Label(UIStrings.text("Restore defaults"), systemImage: "arrow.uturn.backward")
                 }
