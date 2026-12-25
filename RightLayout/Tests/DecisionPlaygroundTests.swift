@@ -278,15 +278,19 @@ final class DecisionPlaygroundTests: XCTestCase {
             let words = await check(".prtqc ghbdtn")
             XCTAssertEqual(words.map(\.shown), [".prtqc", "привет"], "\(preset): \(words.map(\.events))")
         }
-        for isOn in [true, false] {
-            await MainActor.run {
-                let settings = SettingsManager.shared
-                settings.standardPathThreshold = 0.9
-                settings.decisionPipeline.disabled = isOn ? [] : [.deferredWords]
+        for preset in SettingsManager.BehaviorPreset.allCases {
+            for isOn in [true, false] {
+                await MainActor.run {
+                    let settings = SettingsManager.shared
+                    // The style sets the threshold too, so it comes first.
+                    settings.behaviorPreset = preset
+                    settings.standardPathThreshold = 0.9
+                    settings.decisionPipeline.disabled = isOn ? [] : [.deferredWords]
+                }
+                let words = await check(".prtqc ghbdtn")
+                XCTAssertEqual(words.map(\.shown), [isOn ? "юзкейс" : ".prtqc", "привет"], "\(preset): \(words.map(\.events))")
+                XCTAssertEqual(words.flatMap(\.events).contains { $0.step == .deferredWords && $0.effect == .decided }, isOn, "\(preset)")
             }
-            let words = await check(".prtqc ghbdtn")
-            XCTAssertEqual(words.map(\.shown), [isOn ? "юзкейс" : ".prtqc", "привет"], "\(words.map(\.events))")
-            XCTAssertEqual(words.flatMap(\.events).contains { $0.step == .deferredWords && $0.effect == .decided }, isOn)
         }
     }
 
