@@ -739,6 +739,7 @@
 "Not a correction" = "Не исправление";
 "Shorter than %@ letters: hotkey only" = "Короче %@ букв: только горячей клавишей";
 "Punctuated, and the app's text can't be read back: a suggestion at most" = "Со знаками, а текст приложения нельзя прочитать: самое большее подсказка";
+"\"%@\" is not a word: kept as typed" = "«%@» — не слово: оставлено как набрано";
 "Learned caution: a suggestion instead of a replacement" = "Выученная осторожность: подсказка вместо замены";
 "Learned caution: hotkey only" = "Выученная осторожность: только горячей клавишей";
 "Nothing learned against it" = "Ничего против не выучено";

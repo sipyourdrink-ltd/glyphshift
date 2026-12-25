@@ -11,7 +11,7 @@ enum DetectionMode: Sendable {
 
 /// Known short Russian function words that are safe to auto-accept from a single Latin key.
 /// Deliberately excludes pronouns like "я": they stay deferred/pending to avoid aggressive auto-fixes.
-private let knownRussianPrepositions: Set<String> = ["а", "в", "и", "к", "о", "с", "у", "об"]
+let knownRussianPrepositions: Set<String> = ["а", "в", "и", "к", "о", "с", "у", "об"]
 
 /// Orchestrates language detection by routing requests through Fast (N-gram) and Standard (Ensemble) paths
 /// based on confidence thresholds.
@@ -39,21 +39,32 @@ actor ConfidenceRouter {
     private var ruModel: NgramLanguageModel?
     private var enModel: NgramLanguageModel?
     private var heModel: NgramLanguageModel?
+    func hasNgramModel(_ language: Language) -> Bool {
+        switch language {
+        case .russian: return ruModel != nil
+        case .english: return enModel != nil
+        case .hebrew: return heModel != nil
+        }
+    }
     private let coreML: CoreMLLayoutClassifier
-    private let wordValidator: WordValidator
+    let wordValidator: WordValidator
     private var unigramCache: [Language: WordFrequencyModel] = [:]
     private let builtinValidator: BuiltinWordValidator = BuiltinWordValidator()
     
     private let logger = Logger.detection
     private let settings: SettingsManager
     
-    init(settings: SettingsManager) {
+    init(
+        settings: SettingsManager,
+        loadNgramModel: (String) throws -> NgramLanguageModel = NgramLanguageModel.loadLanguage,
+        wordValidator: WordValidator = HybridWordValidator()
+    ) {
         self.settings = settings
-        self.wordValidator = HybridWordValidator()
+        self.wordValidator = wordValidator
         self.ensemble = LanguageEnsemble()
-        self.ruModel = try? NgramLanguageModel.loadLanguage("ru")
-        self.enModel = try? NgramLanguageModel.loadLanguage("en")
-        self.heModel = try? NgramLanguageModel.loadLanguage("he")
+        self.ruModel = try? loadNgramModel("ru")
+        self.enModel = try? loadNgramModel("en")
+        self.heModel = try? loadNgramModel("he")
         self.coreML = CoreMLLayoutClassifier()
 
         // Ticket 72: Foundation Model classifier (macOS 26+)
@@ -70,7 +81,7 @@ actor ConfidenceRouter {
     #endif
     
     private let languageData = LanguageDataConfig.shared
-    private let thresholds = ThresholdsConfig.shared
+    let thresholds = ThresholdsConfig.shared
 
     func decisionEvidence(
         token: String,
@@ -1180,7 +1191,7 @@ actor ConfidenceRouter {
         return Double(model?.score(text) ?? -100.0)
     }
 
-    private func scoreWithNgramNormalized(_ text: String, language: Language) -> Double {
+    func scoreWithNgramNormalized(_ text: String, language: Language) -> Double {
         let model: NgramLanguageModel?
         switch language {
         case .russian: model = ruModel
@@ -1218,7 +1229,7 @@ actor ConfidenceRouter {
         return sum / Double(words.count)
     }
 
-    private func dominantScriptLanguage(_ text: String) -> Language? {
+    func dominantScriptLanguage(_ text: String) -> Language? {
         var latin = 0
         var cyr = 0
         var heb = 0

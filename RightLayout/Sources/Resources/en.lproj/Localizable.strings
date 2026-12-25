@@ -739,6 +739,7 @@
 "Not a correction" = "Not a correction";
 "Shorter than %@ letters: hotkey only" = "Shorter than %@ letters: hotkey only";
 "Punctuated, and the app's text can't be read back: a suggestion at most" = "Punctuated, and the app's text can't be read back: a suggestion at most";
+"\"%@\" is not a word: kept as typed" = "\"%@\" is not a word: kept as typed";
 "Learned caution: a suggestion instead of a replacement" = "Learned caution: a suggestion instead of a replacement";
 "Learned caution: hotkey only" = "Learned caution: hotkey only";
 "Nothing learned against it" = "Nothing learned against it";

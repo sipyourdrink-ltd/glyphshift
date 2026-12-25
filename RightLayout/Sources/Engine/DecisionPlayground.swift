@@ -1,3 +1,4 @@
+// Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
 import Foundation
 
 /// Whether the Algorithm page's test field has the keyboard focus. That field checks
@@ -120,13 +121,16 @@ enum DecisionPlayground {
             }
             if holdsEnter {
                 if case .hint = planned.plan,
-                   let forced = await engine.applyPendingSuggestion(),
+                   let forced = await DecisionProbe.$current.withValue(probe, operation: {
+                       await engine.applyPendingSuggestion(askedByUser: false)
+                   }),
                    let corrected = forced.corrected {
                     probe.append(step: .holdEnter, effect: .decided, note: .appliedBeforeSending, arguments: [corrected])
                     shown = corrected
                     outcome = .replace
                     proposed = nil
-                } else if outcome != .replace {
+                } else if outcome != .replace,
+                          !probe.events.contains(where: { $0.step == .holdEnter && $0.note == .replacementNotAWord }) {
                     probe.append(step: .holdEnter, effect: .checked, note: .nothingBeforeSending, arguments: [])
                 }
             }
