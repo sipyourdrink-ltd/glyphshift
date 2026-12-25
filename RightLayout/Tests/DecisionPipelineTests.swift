@@ -1,4 +1,5 @@
 // Includes changes from SergeyZh/RightLayout (f9bbdb4), Apache-2.0. Modified for GlyphShift, 2026.
+import AppKit
 import XCTest
 @testable import RightLayout
 
@@ -10,6 +11,7 @@ final class DecisionPipelineTests: XCTestCase {
     private var originalLanguages: Set<Language>?
     private var originalLayouts: [String: String] = [:]
     private var originalLearning = true
+    private var originalEnabled = true
     private var originalMinLength = AutoCorrectionLimits.default.minimumWordLength
 
     @MainActor
@@ -19,6 +21,7 @@ final class DecisionPipelineTests: XCTestCase {
         originalLanguages = settings.customEnabledLanguages
         originalLayouts = settings.activeLayouts
         originalLearning = settings.isLearningEnabled
+        originalEnabled = settings.isEnabled
         originalMinLength = settings.minAutoCorrectWordLength
         settings.isEnabled = true
         settings.activeLayouts = ["en": "us", "ru": "russianwin", "he": "hebrew"]
@@ -36,6 +39,7 @@ final class DecisionPipelineTests: XCTestCase {
         settings.customEnabledLanguages = originalLanguages
         settings.activeLayouts = originalLayouts
         settings.isLearningEnabled = originalLearning
+        settings.isEnabled = originalEnabled
         settings.minAutoCorrectWordLength = originalMinLength
         engine = nil
     }
@@ -114,6 +118,12 @@ final class DecisionPipelineTests: XCTestCase {
         }
         settings.setDecisionComponent(.coreML, enabled: false)
         settings.setDecisionParameter(.policyAutoConfidence, to: 0.9)
+        let savedSwitchLayout = settings.autoSwitchLayout
+        defer { settings.autoSwitchLayout = savedSwitchLayout }
+        settings.autoSwitchLayout = false
+        settings.isEnabled = false
+        settings.isFoundationModelEnabled = false
+        settings.transliterationHintsEnabled = true
         settings.isVerifierEnabled = false
         settings.holdEnterForCorrection = true
         settings.correctionSoundEnabled = true
@@ -126,6 +136,7 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertTrue(settings.decisionPipeline.isDefault)
         XCTAssertTrue(DecisionPipeline.current.isDefault)
         XCTAssertTrue(settings.isVerifierEnabled)
+        XCTAssertEqual(AlgorithmDiagram.allNodes.filter { settings.isOn($0) != $0.isOnByDefault }.map(\.id), [])
         // Both are off until the user turns them on.
         XCTAssertFalse(settings.holdEnterForCorrection)
         XCTAssertFalse(settings.correctionSoundEnabled)
@@ -213,6 +224,45 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertEqual(settings.behaviorPreset, .balanced)
     }
 
+    @MainActor
+    func testOnlyPartsTheUserTurnedOffAreCounted() {
+        let settings = SettingsManager.shared
+        let saved = (
+            settings.isVerifierEnabled,
+            settings.isFoundationModelEnabled,
+            settings.holdEnterForCorrection,
+            settings.transliterationHintsEnabled,
+            settings.autoSwitchLayout,
+            settings.correctionSoundEnabled
+        )
+        defer {
+            settings.isVerifierEnabled = saved.0
+            settings.isFoundationModelEnabled = saved.1
+            settings.holdEnterForCorrection = saved.2
+            settings.transliterationHintsEnabled = saved.3
+            settings.autoSwitchLayout = saved.4
+            settings.correctionSoundEnabled = saved.5
+        }
+        func turnedOff() -> [String] {
+            AlgorithmDiagram.allNodes.filter(settings.isTurnedOff).map(\.id)
+        }
+        settings.isLearningEnabled = true
+        settings.isVerifierEnabled = true
+        settings.isFoundationModelEnabled = true
+        settings.holdEnterForCorrection = false
+        settings.transliterationHintsEnabled = false
+        settings.autoSwitchLayout = true
+        settings.correctionSoundEnabled = false
+        XCTAssertEqual(turnedOff(), [])
+
+        settings.holdEnterForCorrection = true
+        XCTAssertEqual(turnedOff(), [])
+
+        settings.isVerifierEnabled = false
+        settings.setDecisionComponent(.coreML, enabled: false)
+        XCTAssertEqual(turnedOff().count, 2)
+    }
+
     // MARK: The diagram
 
     func testTheDiagramShowsEveryComponentOnce() {
@@ -232,6 +282,11 @@ final class DecisionPipelineTests: XCTestCase {
         XCTAssertEqual(Set(offered), Set(DecisionParameter.allCases))
         let ids = AlgorithmDiagram.allNodes.map(\.id)
         XCTAssertEqual(ids.count, Set(ids).count, "Node ids must be unique")
+    }
+
+    func testEveryIconOfTheDiagramExists() {
+        let icons = AlgorithmDiagram.allNodes.map(\.systemImage) + AlgorithmDiagram.outcomes.map(\.systemImage)
+        XCTAssertEqual(icons.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }, [])
     }
 
     func testTheDiagramIsTranslatedToRussian() throws {

@@ -561,7 +561,7 @@
 "Gibberish in its own alphabet: try the others" = "Бессмыслица в своём алфавите: пробуем другие";
 "If the word is not a word in its own alphabet, it is converted to the other languages. A conversion found in the dictionaries is accepted when it is the only one." = "Если слово не похоже на слово в своём алфавите, оно конвертируется в другие языки. Найденная в словарях конвертация принимается, если она единственная.";
 "Only your layouts" = "Только ваши раскладки";
-"Phonetic, Dvorak and Colemak only if enabled" = "Фонетическая, Dvorak и Colemak — только если включены";
+"Phonetic, Dvorak and Colemak only if enabled" = "Фонетическая, Dvorak и Colemak, только включённые";
 "Layouts that put letters on other keys are tried only when they are enabled in macOS. Otherwise ordinary words turn into transliteration (\"privet\" → \"привет\"). Turned off, every known layout is tried." = "Раскладки, где буквы стоят на других клавишах, пробуются, только если они включены в macOS. Иначе обычные слова превращаются в транслитерацию («privet» → «привет»). Если выключить, пробуются все известные раскладки.";
 "Router: last checks" = "Роутер: последние проверки";
 "Applied to the router's answer before the policy sees it." = "Применяются к ответу роутера до политики.";
@@ -828,7 +828,7 @@
 "The word ends with a space: no Enter to hold" = "Слово закончено пробелом: задерживать нечего";
 "\"%@\" has punctuation: only words of letters alone are decided like lowercase" = "В «%@» есть знак: как в нижнем регистре решаются только слова из одних букв";
 "Auto-correction on here" = "Автоисправление включено";
-"Off, or in an excluded app, nothing is corrected" = "Выключено или приложение исключено — ничего не исправляется";
+"Off, or in an excluded app, nothing is corrected" = "Выключено или приложение исключено: исправлений нет";
 "With auto-correction turned off, words are left as typed, and the hotkey still converts them. In the apps excluded on the Apps page nothing typed is tracked at all, and the hotkey does nothing there either." = "Если автоисправление выключено, слова остаются как набраны, а горячая клавиша по-прежнему их конвертирует. В приложениях, исключённых на странице «Приложения», набор вообще не отслеживается, и горячая клавиша там тоже ничего не делает.";
 "Auto-correction is off: the word stays as typed, and the hotkey still converts it" = "Автоисправление выключено: слово остаётся как набрано, а горячая клавиша по-прежнему его конвертирует";
 "Auto-correction is on, and this app isn't excluded" = "Автоисправление включено, и приложение не исключено";
