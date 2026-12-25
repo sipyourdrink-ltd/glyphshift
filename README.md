@@ -40,6 +40,7 @@ need these files are skipped.
 
 - [SECURITY.md](SECURITY.md): what the app reads, what it stores, how to report a vulnerability
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to change the code
+- [docs/how-a-word-is-decided.md](docs/how-a-word-is-decided.md): where each stage of the word check is in the code
 - [docs/adding-a-language.md](docs/adding-a-language.md): how to add a language people type in
 - [docs/training-models.md](docs/training-models.md): how to make the word lists and train the classifier
 - [MIGRATION.md](MIGRATION.md): where the source comes from
